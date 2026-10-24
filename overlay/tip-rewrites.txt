@@ -1,7 +1,15 @@
 # Literal rewrites that "ivory-overlay tipcheck" applies after the patches,
 # to the files they write, so that they build on Go's development branch:
 # changes there that the pinned release doesn't have yet. One "old => new"
-# per line. The upstream versions of the patches need the same changes.
+# per line. A "context: old => new" line instead rewrites the lines that
+# the patches expect in the tree (context and removed lines) before they
+# are applied, for a line next to a patch's change that changed on the
+# development branch. The upstream versions of the patches need the same
+# changes.
+
+# P0, bogo_config.json: the BoGo update in golang/go a1e06018 (2026-10-15)
+# renamed the test listed next to Renegotiate-Server-Forbidden.
+context: "Resume-Server-OmitPSKsOnSecondClientHello" => "Resume-Server-OmitAllPSKsOnSecondClientHello"
 
 # crypto/tls tests: testConfigClient and testConfigServer are functions on
 # the development branch (variables in go1.27).

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -77,9 +79,13 @@ const maxDepth = 64
 
 // Parse parses data strictly: well-formed, namespace-well-formed, no
 // DTD, no undeclared prefixes, no duplicate attributes, no duplicate Id
-// values. Attribute values containing tabs, line feeds or carriage returns
-// are rejected, because encoding/xml doesn't normalize them as XML 1.0
-// Section 3.3.3 requires, and canonicalization would be wrong.
+// values, namespace names that are absolute URIs. Attribute values
+// containing tabs, line feeds or carriage returns are rejected, because
+// encoding/xml doesn't normalize them as XML 1.0 Section 3.3.3 requires,
+// and canonicalization would be wrong. Where encoding/xml is lenient
+// (the XML declaration, processing instruction targets, white space
+// between attributes, character references), Parse checks the raw
+// markup itself.
 func Parse(data []byte) (*Document, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict = true
@@ -88,6 +94,7 @@ func Parse(data []byte) (*Document, error) {
 	var cur *Element
 	depth := 0
 	for {
+		start := d.InputOffset()
 		tok, err := d.RawToken()
 		if err == io.EOF {
 			break
@@ -95,8 +102,12 @@ func Parse(data []byte) (*Document, error) {
 		if err != nil {
 			return nil, fmt.Errorf("tsl: XML: %w", err)
 		}
+		raw := data[start:d.InputOffset()]
 		switch tok := tok.(type) {
 		case xml.StartElement:
+			if err := checkStartTag(raw); err != nil {
+				return nil, err
+			}
 			depth++
 			if depth > maxDepth {
 				return nil, errors.New("tsl: XML nested too deeply")
@@ -129,7 +140,16 @@ func Parse(data []byte) (*Document, error) {
 			depth--
 			cur = cur.Parent
 		case xml.CharData:
+			cdata := bytes.HasPrefix(raw, []byte("<![CDATA["))
+			if !cdata {
+				if err := checkCharRefs(raw); err != nil {
+					return nil, err
+				}
+			}
 			if cur == nil {
+				if cdata {
+					return nil, errors.New("tsl: XML: CDATA section outside the root element")
+				}
 				if len(bytes.TrimLeft(tok, " \t\r\n")) != 0 {
 					return nil, errors.New("tsl: XML: text outside the root element")
 				}
@@ -145,8 +165,15 @@ func Parse(data []byte) (*Document, error) {
 		case xml.Comment:
 			add(doc, cur, Comment{})
 		case xml.ProcInst:
+			// The target ends at white space or at "?>" (XML 1.0
+			// production 16), and has no colon (Namespaces in XML 1.0,
+			// Section 7).
+			if rest := raw[2+len(tok.Target):]; !bytes.Equal(rest, []byte("?>")) && (len(rest) == 0 || !isSpace(rest[0])) ||
+				strings.Contains(tok.Target, ":") {
+				return nil, errors.New("tsl: XML: malformed processing instruction")
+			}
 			if tok.Target == "xml" {
-				if cur != nil || doc.Root != nil || len(doc.Before) != 0 {
+				if start != 0 {
 					return nil, errors.New("tsl: XML: misplaced XML declaration")
 				}
 				if err := checkDeclaration(string(tok.Inst)); err != nil {
@@ -168,25 +195,108 @@ func Parse(data []byte) (*Document, error) {
 	return doc, nil
 }
 
-// checkDeclaration accepts only UTF-8 documents.
+// declaration is the content of an XML declaration (XML 1.0 productions
+// 23–27, 32, 80, 81), with version 1.0.
+var declaration = regexp.MustCompile(`^[ \t\r\n]*version[ \t\r\n]*=[ \t\r\n]*(?:"1\.0"|'1\.0')` +
+	`(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"([A-Za-z][A-Za-z0-9._-]*)"|'([A-Za-z][A-Za-z0-9._-]*)'))?` +
+	`(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[ \t\r\n]*$`)
+
+// checkDeclaration checks the XML declaration and accepts only UTF-8
+// documents.
 func checkDeclaration(inst string) error {
-	i := strings.Index(inst, "encoding=")
-	if i < 0 {
-		return nil
-	}
-	v := inst[i+len("encoding="):]
-	if len(v) < 2 {
+	m := declaration.FindStringSubmatch(inst)
+	if m == nil {
 		return errors.New("tsl: XML: malformed declaration")
 	}
-	q := v[0]
-	end := strings.IndexByte(v[1:], q)
-	if (q != '"' && q != '\'') || end < 0 {
-		return errors.New("tsl: XML: malformed declaration")
-	}
-	if enc := v[1 : 1+end]; !strings.EqualFold(enc, "UTF-8") {
+	if enc := m[1] + m[2]; enc != "" && !strings.EqualFold(enc, "UTF-8") {
 		return fmt.Errorf("tsl: XML: unsupported encoding %q", enc)
 	}
 	return nil
+}
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+// checkStartTag checks what encoding/xml lets through in the raw markup
+// of a start tag: white space between attributes (XML 1.0 production
+// 40) and character references.
+func checkStartTag(raw []byte) error {
+	var quote byte
+	for i, c := range raw {
+		switch {
+		case quote == 0 && (c == '"' || c == '\''):
+			quote = c
+		case c == quote:
+			quote = 0
+			if i+1 < len(raw) && !isSpace(raw[i+1]) && raw[i+1] != '/' && raw[i+1] != '>' {
+				return errors.New("tsl: XML: no white space between attributes")
+			}
+		}
+	}
+	return checkCharRefs(raw)
+}
+
+// checkCharRefs checks that the character references in raw markup or
+// character data refer to characters XML allows (XML 1.0 production 2;
+// encoding/xml turns a surrogate into U+FFFD).
+func checkCharRefs(raw []byte) error {
+	for {
+		i := bytes.Index(raw, []byte("&#"))
+		if i < 0 {
+			return nil
+		}
+		raw = raw[i+2:]
+		end := bytes.IndexByte(raw, ';')
+		if end < 0 {
+			return errors.New("tsl: XML: malformed character reference")
+		}
+		ref, base := string(raw[:end]), 10
+		if strings.HasPrefix(ref, "x") {
+			ref, base = ref[1:], 16
+		}
+		r, err := strconv.ParseUint(ref, base, 32)
+		if err != nil || r != 0x9 && r != 0xA && r != 0xD && (r < 0x20 || r > 0xD7FF) &&
+			(r < 0xE000 || r > 0xFFFD) && (r < 0x10000 || r > 0x10FFFF) {
+			return fmt.Errorf("tsl: XML: character reference &#%s; to a character XML doesn't allow", raw[:end])
+		}
+		raw = raw[end+1:]
+	}
+}
+
+// validNamespace reports whether uri is an absolute URI (RFC 3986,
+// Section 4.3, characters only). Exclusive canonicalization fails on
+// relative namespace names (libxml2's does), and namespace names with
+// white space or other characters URIs don't allow aren't URIs.
+func validNamespace(uri string) bool {
+	colon := strings.IndexByte(uri, ':')
+	if colon < 1 {
+		return false
+	}
+	for i := 0; i < len(uri); i++ {
+		c := uri[i]
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z':
+		case '0' <= c && c <= '9', c == '+', c == '-', c == '.':
+			if i == 0 {
+				return false
+			}
+		case i < colon:
+			return false
+		case c == '%':
+			if i+2 >= len(uri) || !isHex(uri[i+1]) || !isHex(uri[i+2]) {
+				return false
+			}
+		case strings.IndexByte("_~:/?#[]@!$&'()*,;=", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }
 
 func add(doc *Document, cur *Element, n Node) {
@@ -211,13 +321,21 @@ func newElement(tok xml.StartElement, parent *Element) (*Element, error) {
 			if a.Value == NSXML || a.Value == nsXMLNS {
 				return nil, errors.New("tsl: XML: reserved namespace as default namespace")
 			}
+			if a.Value != "" && !validNamespace(a.Value) {
+				return nil, fmt.Errorf("tsl: XML: default namespace %q is not an absolute URI", a.Value)
+			}
 			e.nsDecl = append(e.nsDecl, nsDecl{"", a.Value})
 		case a.Name.Space == "xmlns":
 			if a.Value == "" || a.Name.Local == "xmlns" || a.Name.Local == "xml" && a.Value != NSXML ||
 				a.Name.Local != "xml" && (a.Value == NSXML || a.Value == nsXMLNS) {
 				return nil, fmt.Errorf("tsl: XML: bad declaration of prefix %q", a.Name.Local)
 			}
+			if !validNamespace(a.Value) {
+				return nil, fmt.Errorf("tsl: XML: namespace %q is not an absolute URI", a.Value)
+			}
 			e.nsDecl = append(e.nsDecl, nsDecl{a.Name.Local, a.Value})
+		case a.Name.Local == "" || strings.Contains(a.Name.Local, ":"):
+			return nil, fmt.Errorf("tsl: XML: bad attribute name %q", a.Name.Local)
 		default:
 			if strings.ContainsAny(a.Value, "\t\n\r") {
 				return nil, fmt.Errorf("tsl: XML: attribute %s contains a tab or line break", a.Name.Local)

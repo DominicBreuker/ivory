@@ -8,9 +8,11 @@ new Go release. [security.md](security.md) covers what ivory does and
 doesn't guarantee; [compliance.md](compliance.md) maps TI requirements
 to code and tests.
 
-> ivory has had a self-review, not an external security review, and
-> hasn't been tested against real TI products yet. Read
-> [security.md](security.md) before you rely on it.
+> **ivory is experimental and not ready for production use in the TI.**
+> It has had a careful self-review, but no independent security review,
+> and it hasn't been tested against real TI products yet. Before you
+> adopt it, have an independent security review done yourself
+> ([security.md](security.md) lists what it should cover).
 
 ## Contents
 

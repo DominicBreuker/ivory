@@ -80,3 +80,35 @@ jobs:
           ivory-overlay build -profile core
           eval "$(ivory-overlay env -profile core)"
           IVORY_PRODUCTION_TSL="$RUNNER_TEMP/production-tsl" IVORY_REQUIRE_PRODUCTION_TSL=1 go test -count=1 -v -run TestProductionTSL ./tsl
+
+  # TLS-Anvil against stock crypto/tls and ivory, server and client role
+  # (scripts/run-tls-anvil.sh). Fails when a test's result differs from
+  # stock Go's in a way interop/testdata/anvil/expected.txt doesn't
+  # accept.
+  tls-anvil:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-ivory
+      - name: TLS-Anvil, all runs
+        shell: bash # -o pipefail: the script's status, not tee's
+        run: scripts/run-tls-anvil.sh "$RUNNER_TEMP/anvil" | tee "$RUNNER_TEMP/anvil-compare.txt"
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo '### TLS-Anvil: differences from stock Go'
+            echo '```'
+            cat "$RUNNER_TEMP/anvil-compare.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: upload the results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tls-anvil
+          path: |
+            ${{ runner.temp }}/anvil/*/results/
+            ${{ runner.temp }}/anvil/*/*.log
+          if-no-files-found: warn

@@ -391,33 +391,42 @@ func TestRewrites(t *testing.T) {
 	if rws, err := readRewrites(file); err != nil || rws != nil {
 		t.Fatalf("missing file: %v, %v", rws, err)
 	}
-	os.WriteFile(file, []byte("# comment\n\nfunc A() => func B()\n{ return 1 }\\n => { return 2 } // \\\\n\\n\n"), 0o644)
+	os.WriteFile(file, []byte("# comment\n\nfunc A() => func B()\n{ return 1 }\\n => { return 2 } // \\\\n\\n\ncontext: fake => real\n"), 0o644)
 	rws, err := readRewrites(file)
-	if err != nil || len(rws) != 2 || rws[0] != [2]string{"func A()", "func B()"} || rws[1] != [2]string{"{ return 1 }\n", "{ return 2 } // \\n\n"} {
-		t.Fatalf("rewrites = %q, %v", rws, err)
+	want := []rewrite{{"func A()", "func B()", false}, {"{ return 1 }\n", "{ return 2 } // \\n\n", false}, {"fake", "real", true}}
+	if err != nil || !slices.Equal(rws, want) {
+		t.Fatalf("rewrites = %+v, %v", rws, err)
 	}
-	os.WriteFile(file, []byte("no arrow\n"), 0o644)
-	if _, err := readRewrites(file); err == nil || !strings.Contains(err.Error(), ":1:") {
-		t.Errorf("bad line: err = %v", err)
+	for _, bad := range []string{"no arrow\n", "context: a\\n => b\n"} {
+		os.WriteFile(file, []byte(bad), 0o644)
+		if _, err := readRewrites(file); err == nil || !strings.Contains(err.Error(), ":1:") {
+			t.Errorf("bad line %q: err = %v", bad, err)
+		}
 	}
 
 	p, err := parsePatch("t.patch", []byte(testPatch))
 	if err != nil {
 		t.Fatal(err)
 	}
+	counts := make([]int, len(rws))
+	// The context rewrite changes the removed line "-- a/fake", not the
+	// file headers or the added lines.
+	got := string(rewriteContext(p, rws, counts))
+	if wantPatch := strings.Replace(testPatch, "--- a/fake", "--- a/real", 1); got != wantPatch {
+		t.Errorf("rewriteContext:\n%s\nwant:\n%s", got, wantPatch)
+	}
 	src := filepath.Join(dir, "go")
 	os.MkdirAll(filepath.Join(src, "src", "pkg"), 0o755)
 	os.WriteFile(filepath.Join(src, "src", "pkg", "a.go"), []byte(testA), 0o644)
 	other := filepath.Join(src, "src", "pkg", "c.go") // not in the patch
 	os.WriteFile(other, []byte(testA), 0o644)
-	counts, err := applyRewrites(src, []*patch{p}, rws) // b.go doesn't exist
-	if err != nil {
+	if err := applyRewrites(src, []*patch{p}, rws, counts); err != nil { // b.go doesn't exist
 		t.Fatal(err)
 	}
-	if !slices.Equal(counts, []int{1, 1}) {
-		t.Errorf("counts = %v, want [1 1]", counts)
+	if !slices.Equal(counts, []int{1, 1, 1}) {
+		t.Errorf("counts = %v, want [1 1 1]", counts)
 	}
-	if b, _ := os.ReadFile(filepath.Join(src, "src", "pkg", "a.go")); !strings.Contains(string(b), "func B() int { return 2 } // \\n\n") {
+	if b, _ := os.ReadFile(filepath.Join(src, "src", "pkg", "a.go")); !strings.Contains(string(b), "func B() int { return 2 } // \\n\n") || !strings.Contains(string(b), "fake") {
 		t.Errorf("a.go = %q", b)
 	}
 	if b, _ := os.ReadFile(other); string(b) != testA {

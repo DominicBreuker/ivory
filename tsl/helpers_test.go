@@ -5,8 +5,6 @@ package tsl
 import (
 	"crypto"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/asn1"
 	"testing"
 	"time"
 
@@ -75,15 +73,6 @@ func (p *pki) issueLeaf(t testing.TB, policy string, notBefore time.Time) *x509.
 		tmpl.NotBefore, tmpl.NotAfter = notBefore, testpki.End
 	}
 	return testpki.Issue(t, tmpl, testpki.P256(t), p.ca, p.caKey)
-}
-
-func signerTemplate() *x509.Certificate {
-	return &x509.Certificate{
-		Subject:               pkix.Name{CommonName: "TSL Signing Unit TEST"},
-		KeyUsage:              x509.KeyUsageContentCommitment,
-		UnknownExtKeyUsage:    []asn1.ObjectIdentifier{OIDTSLSigning},
-		BasicConstraintsValid: true,
-	}
 }
 
 // services returns the CA and OCSP services of p with responder url.

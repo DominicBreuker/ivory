@@ -23,7 +23,9 @@ usage error, 3 (client) a server certificate that fails the TI check.
 > been run against TI services that are reachable from the internet, but
 > not yet against Konnektoren, card terminals or other TI products inside
 > the TI networks. Its flags, the text reports and the fields of the
-> `-json` output may change in any version. Please
+> `-json` output may change in any version. Like the rest of ivory, it
+> has had no independent security review and is not meant for production
+> use (see [SECURITY.md](../../SECURITY.md)). Please
 > [report](../../README.md#feedback) what you see with real products,
 > successes included.
 

@@ -1,5 +1,16 @@
 # Security policy
 
+## Status: experimental
+
+ivory is experimental software and not ready for production use in the
+TI. It is developed and tested with care, but it has had no independent
+security review, and it hasn't been tested against real TI products yet.
+If you plan to adopt ivory, have an independent security review done
+yourself first, of ivory and of the way your product uses it;
+[docs/security.md](docs/security.md) lists the parts it should cover.
+ivory's own reviews and tests don't replace it, and ivory comes without
+warranty (see [LICENSE](LICENSE)).
+
 ## Reporting a vulnerability
 
 Please report security problems privately, through GitHub's private

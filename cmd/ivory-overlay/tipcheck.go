@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -44,8 +45,26 @@ func cmdTipcheck(w *workspace, args []string) error {
 	}
 	fmt.Printf("tip:     %s %s (%s)\n", w.ref, strings.TrimSpace(head), w.remote)
 	fmt.Printf("profile: %s\n", w.profile)
+	rws, err := readRewrites(w.tipRewritesFile())
+	if err != nil {
+		return err
+	}
+	counts := make([]int, len(rws))
+	tmp, err := os.MkdirTemp("", "ivory-tipcheck-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
 	failed := false
 	for _, p := range ps {
+		if data := rewriteContext(p, rws, counts); !bytes.Equal(data, p.data) {
+			q := *p
+			q.path, q.data = filepath.Join(tmp, p.name), data
+			if err := os.WriteFile(q.path, data, 0o644); err != nil {
+				return err
+			}
+			p = &q
+		}
 		a, problems, err := gitApply(src, p, true)
 		switch {
 		case err != nil:
@@ -64,20 +83,20 @@ func cmdTipcheck(w *workspace, args []string) error {
 		}
 	}
 	if failed {
-		rej, _ := output(src, nil, "git", "ls-files", "--others", "--exclude-standard", "*.rej")
+		// Go's .gitignore lists *.rej, so ask for ignored files too.
+		rej, _ := output(src, nil, "git", "ls-files", "--others", "*.rej")
 		fmt.Printf("rejected hunks are in %s:\n%s", src, rej)
 		return errConflict
 	}
-	rws, err := readRewrites(w.tipRewritesFile())
-	if err != nil {
-		return err
-	}
-	counts, err := applyRewrites(src, ps, rws)
-	if err != nil {
+	if err := applyRewrites(src, ps, rws, counts); err != nil {
 		return err
 	}
 	for i, rw := range rws {
-		fmt.Printf("rewrite  %q => %q: %d\n", rw[0], rw[1], counts[i])
+		kind := "rewrite "
+		if rw.context {
+			kind = "context "
+		}
+		fmt.Printf("%s %q => %q: %d\n", kind, rw.old, rw.new, counts[i])
 	}
 	if !w.test {
 		return nil
@@ -113,10 +132,20 @@ func (w *workspace) tipRewritesFile() string {
 	return filepath.Join(w.root, "overlay", "tip-rewrites.txt")
 }
 
-// readRewrites reads a rewrites file: one "old => new" per line, where
-// \n, \t and \\ stand for a newline, a tab and a backslash; blank lines and
-// lines starting with "#" are ignored. A missing file has none.
-func readRewrites(file string) ([][2]string, error) {
+// A rewrite replaces old with new. A context rewrite applies to the lines
+// that a patch expects in the tree (its context and removed lines), before
+// tipcheck applies the patch, for a line that changed on the development
+// branch next to a patch's change; the others apply to the patched files.
+type rewrite struct {
+	old, new string
+	context  bool
+}
+
+// readRewrites reads a rewrites file: one "old => new" or "context: old =>
+// new" per line, where \n, \t and \\ stand for a newline, a tab and a
+// backslash (not in a context rewrite, which works on single lines); blank
+// lines and lines starting with "#" are ignored. A missing file has none.
+func readRewrites(file string) ([]rewrite, error) {
 	data, err := os.ReadFile(file)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -124,30 +153,67 @@ func readRewrites(file string) ([][2]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rws [][2]string
+	var rws []rewrite
 	for i, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		var rw rewrite
+		line, rw.context = strings.CutPrefix(line, "context: ")
 		old, new, ok := strings.Cut(line, " => ")
 		if !ok || old == "" {
 			return nil, fmt.Errorf("%s:%d: want \"old => new\"", file, i+1)
 		}
-		rws = append(rws, [2]string{unescape.Replace(old), unescape.Replace(new)})
+		rw.old, rw.new = unescape.Replace(old), unescape.Replace(new)
+		if rw.context && strings.Contains(rw.old+rw.new, "\n") {
+			return nil, fmt.Errorf("%s:%d: a context rewrite can't contain a newline", file, i+1)
+		}
+		rws = append(rws, rw)
 	}
 	return rws, nil
 }
 
 var unescape = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\t`, "\t")
 
-// applyRewrites applies rws, in order, to every file under src that the
-// patches ps write, and returns how often each rewrite was applied.
-func applyRewrites(src string, ps []*patch, rws [][2]string) ([]int, error) {
-	counts := make([]int, len(rws))
-	if len(rws) == 0 {
-		return counts, nil
+// rewriteContext returns the patch p with the context rewrites in rws
+// applied, in order, to its context and removed lines, and adds to counts
+// how often each was applied.
+func rewriteContext(p *patch, rws []rewrite, counts []int) []byte {
+	var out bytes.Buffer
+	out.Write(p.header)
+	oldLeft, newLeft := 0, 0 // lines left in the current hunk
+	for _, line := range strings.SplitAfter(string(p.body), "\n") {
+		if oldLeft > 0 || newLeft > 0 {
+			switch {
+			case strings.HasPrefix(line, " ") || line == "\n":
+				oldLeft--
+				newLeft--
+			case strings.HasPrefix(line, "-"):
+				oldLeft--
+			case strings.HasPrefix(line, "+"):
+				newLeft--
+				out.WriteString(line)
+				continue
+			}
+			for i, rw := range rws {
+				if rw.context {
+					counts[i] += strings.Count(line, rw.old)
+					line = strings.ReplaceAll(line, rw.old, rw.new)
+				}
+			}
+		} else if m := hunkRE.FindStringSubmatch(line); m != nil {
+			oldLeft, newLeft = hunkCount(m[1]), hunkCount(m[2])
+		}
+		out.WriteString(line)
 	}
+	return out.Bytes()
+}
+
+// applyRewrites applies the rewrites in rws that aren't context rewrites,
+// in order, to every file under src that the patches ps write, and adds to
+// counts how often each was applied.
+func applyRewrites(src string, ps []*patch, rws []rewrite, counts []int) error {
 	seen := map[string]bool{}
 	for _, p := range ps {
 		for _, f := range p.new {
@@ -161,21 +227,23 @@ func applyRewrites(src string, ps []*patch, rws [][2]string) ([]int, error) {
 				continue // deleted by a patch
 			}
 			if err != nil {
-				return nil, err
+				return err
 			}
 			s := string(data)
 			for i, rw := range rws {
-				counts[i] += strings.Count(s, rw[0])
-				s = strings.ReplaceAll(s, rw[0], rw[1])
+				if !rw.context {
+					counts[i] += strings.Count(s, rw.old)
+					s = strings.ReplaceAll(s, rw.old, rw.new)
+				}
 			}
 			if s != string(data) {
 				if err := os.WriteFile(file, []byte(s), 0o644); err != nil {
-					return nil, err
+					return err
 				}
 			}
 		}
 	}
-	return counts, nil
+	return nil
 }
 
 // fetchTip makes src a clean checkout of ref from remote: a shallow clone,

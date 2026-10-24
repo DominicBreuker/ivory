@@ -4,7 +4,9 @@ This matrix maps the requirements of the German health care telematics
 infrastructure (TI) that concern a TLS stack, Brainpool cryptography,
 the TSL and OCSP to the part of ivory that meets them, and to the tests that check it. It
 is evidence for a product's own conformity work, not a statement of
-conformity: products are evaluated, libraries aren't.
+conformity: products are evaluated, libraries aren't. ivory is
+experimental and has had no independent security review; this matrix
+doesn't replace one (see [SECURITY.md](../SECURITY.md)).
 
 Sources: gemSpec_Krypt V2.51.0 (unless noted), gemSpec_KT V3.17.1,
 gemSpec_PKI V2.28.0, BSI TR-03116-1 V3.20. Requirement IDs carry their

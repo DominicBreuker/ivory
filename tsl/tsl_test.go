@@ -159,6 +159,7 @@ func TestSchema(t *testing.T) {
 	if _, err := Parse([]byte(base)); err != nil {
 		t.Fatalf("base: %v", err)
 	}
+	withExtension := unsignedTSL(10001, testNow, testService{Type: TypeCA, Name: "CA", ExtensionOIDs: []string{oidTypeSMCBAut}})
 	for name, mod := range map[string]func(string) string{
 		"foreign element": func(s string) string {
 			return strings.Replace(s, "</TrustServiceProviderList>", "<ThisDoesNotBelongToETSI>x</ThisDoesNotBelongToETSI></TrustServiceProviderList>", 1)
@@ -208,10 +209,48 @@ func TestSchema(t *testing.T) {
 		"duplicate Id": func(s string) string {
 			return strings.Replace(s, "<SchemeInformation>", `<SchemeInformation><x Id="ID10001" xmlns=""/>`, 1)
 		},
+		"duplicate element": func(s string) string {
+			return strings.Replace(s, "<TSLType>", "<TSLType>http://uri.etsi.org/TrstSvc/TSLtype/generic</TSLType><TSLType>", 1)
+		},
+		"mixed policy and legal notice": func(s string) string {
+			return strings.Replace(s, "<HistoricalInformationPeriod>", `<PolicyOrLegalNotice><TSLPolicy xml:lang="DE">http://policy.example</TSLPolicy>`+
+				`<TSLLegalNotice xml:lang="DE">notice</TSLLegalNotice></PolicyOrLegalNotice><HistoricalInformationPeriod>`, 1)
+		},
+		"bad base64 in a DigitalId": func(s string) string {
+			return strings.Replace(s, "<ServiceDigitalIdentity>", "<ServiceDigitalIdentity><DigitalId><X509Certificate>!!</X509Certificate></DigitalId>", 1)
+		},
+		"empty xml:lang": func(s string) string {
+			return strings.Replace(s, `<Name xml:lang="DE">ivory test</Name>`, `<Name xml:lang="">ivory test</Name>`, 1)
+		},
+		"bad Critical": func(string) string {
+			return strings.Replace(withExtension, `Critical="false"`, `Critical="maybe"`, 1)
+		},
+		"zero sequence number": func(s string) string {
+			return strings.Replace(s, "<TSLSequenceNumber>10001", "<TSLSequenceNumber>0", 1)
+		},
+		"negative historical period": func(s string) string {
+			return strings.Replace(s, "<HistoricalInformationPeriod>0", "<HistoricalInformationPeriod>-1", 1)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := Parse([]byte(mod(base))); err == nil {
 				t.Error("no error")
+			}
+		})
+	}
+	for name, mod := range map[string]func(string) string{
+		"two policies": func(s string) string {
+			return strings.Replace(s, "<HistoricalInformationPeriod>", `<PolicyOrLegalNotice><TSLPolicy xml:lang="DE">http://policy.example</TSLPolicy>`+
+				`<TSLPolicy xml:lang="EN">http://policy.example/en</TSLPolicy></PolicyOrLegalNotice><HistoricalInformationPeriod>`, 1)
+		},
+		"Critical 1": func(string) string { return strings.Replace(withExtension, `Critical="false"`, `Critical="1"`, 1) },
+		"sequence number 1": func(s string) string {
+			return strings.Replace(s, "<TSLSequenceNumber>10001", "<TSLSequenceNumber>1", 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Parse([]byte(mod(base))); err != nil {
+				t.Error(err)
 			}
 		})
 	}

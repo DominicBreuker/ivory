@@ -15,6 +15,16 @@ func FuzzParse(f *testing.F) {
 		tsltest.Service{Type: TypeCA, SupplyPoints: []string{"http://ocsp.example"}, ExtensionOIDs: []string{"1.2.276.0.76.4.77"}},
 		tsltest.Service{Type: TypeTSLServiceCertChg, Status: StatusRevoked})))
 	f.Add([]byte(`<TrustServiceStatusList xmlns="http://uri.etsi.org/02231/v2#" TSLTag="http://uri.etsi.org/02231/TSLTag"/>`))
+	// The signed fixture and its variants without one element or one
+	// element's content that still pass the schema check: inputs that
+	// reach the reads behind it.
+	signed, _ := signedFixture(f)
+	f.Add(signed)
+	for _, e := range elementEdits(f, signed) {
+		if _, err := Parse(e); err == nil {
+			f.Add(e)
+		}
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		l, err := Parse(data)
 		if err != nil {

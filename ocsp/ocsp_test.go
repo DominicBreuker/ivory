@@ -324,6 +324,9 @@ func TestGeneralizedTime(t *testing.T) {
 		"20300101120000":      "",
 		"203001011200Z":       "",
 		"20300101120000+0100": "",
+		"20300101120000,5Z":   "",
+		"20300101120000.5aZ":  "",
+		"2030010112000aZ":     "",
 	} {
 		var b cryptobyte.Builder
 		b.AddASN1(24, func(b *cryptobyte.Builder) { b.AddBytes([]byte(in)) })

@@ -266,6 +266,7 @@ func TestChainVerifierConstraints(t *testing.T) {
 	criticalLeaf := issue("leaf", inter, func(c *x509.Certificate) { ee(c); critical(c) })
 	criticalInter := issue("intermediate", root, critical)
 	underCritical := issue("leaf", criticalInter, ee)
+	noEKU := issue("leaf without extended key usage", inter, func(c *x509.Certificate) { ee(c); c.ExtKeyUsage = nil })
 
 	chain := func(nodes ...*node) []*x509.Certificate {
 		var cs []*x509.Certificate
@@ -288,6 +289,7 @@ func TestChainVerifierConstraints(t *testing.T) {
 		{"root path length 0, one intermediate below", chain(root0), chain(leafUnder0, interUnder0), "path length"},
 		{"critical extension in the leaf", chain(root), chain(criticalLeaf, inter), "unhandled critical extension"},
 		{"critical extension in an intermediate", chain(root), chain(underCritical, criticalInter), "unhandled critical extension"},
+		{"leaf without extended key usage", chain(root), chain(noEKU, inter), ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			v := &ChainVerifier{Roots: tt.roots, KeyUsage: x509.ExtKeyUsageServerAuth}

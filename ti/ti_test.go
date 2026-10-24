@@ -6,10 +6,12 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"net"
@@ -356,6 +358,9 @@ func TestServerClientConfig(t *testing.T) {
 	}{
 		{"mutual", "fd.example", &clientCert, ""},
 		{"wrong host name", "other.example", &clientCert, "not other.example"},
+		// Without ServerName, ClientConfig checks no host name (its
+		// documented behavior): binding the name is the caller's job.
+		{"no server name", "", &clientCert, ""},
 		{"no client certificate", "fd.example", nil, "didn't provide a certificate"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -449,11 +454,15 @@ func TestSessionResumption(t *testing.T) {
 		if !resumes(t, client, server) {
 			t.Error("no resumption after 23 h")
 		}
+		clk.t = clk.t.Add(time.Hour)
+		if !resumes(t, client, server) {
+			t.Error("no resumption after exactly 24 h")
+		}
 		// The server re-issued a ticket for the same secret; the 24 h
 		// count from the full handshake.
-		clk.t = clk.t.Add(2 * time.Hour)
+		clk.t = clk.t.Add(time.Second)
 		if resumes(t, client, server) {
-			t.Error("resumed 25 h after the full handshake")
+			t.Error("resumed 24 h and 1 s after the full handshake")
 		}
 	})
 
@@ -466,9 +475,13 @@ func TestSessionResumption(t *testing.T) {
 		if !resumes(t, client, server) {
 			t.Error("no resumption after 23 h")
 		}
-		clk.t = clk.t.Add(2 * time.Hour)
+		clk.t = clk.t.Add(time.Hour)
+		if !resumes(t, client, server) {
+			t.Error("no resumption after exactly 24 h")
+		}
+		clk.t = clk.t.Add(time.Second)
 		if resumes(t, client, server) {
-			t.Error("resumed 25 h after the full handshake")
+			t.Error("resumed 24 h and 1 s after the full handshake")
 		}
 	})
 
@@ -508,4 +521,76 @@ func TestSessionResumption(t *testing.T) {
 			t.Error("the preset resumed a session without SessionTickets.Enable")
 		}
 	})
+}
+
+// TestSessionEncoding pins the parts of crypto/tls's session encoding that
+// sessionCreated and sessionSecret read at fixed offsets: both sides of a
+// full handshake must find its time and the same secret. A Go release
+// that changes the encoding fails here.
+func TestSessionEncoding(t *testing.T) {
+	p := newTestPKI(t)
+	serverCert := identity(t, eeTemplate("fd.example", x509.ExtKeyUsageServerAuth, PolicyFDTLSS), newBrainpool(t, brainpool.P256r1()), p.bpCA, p.bpCAKey)
+	at := testNow.Add(17 * time.Second)
+	clk := func() time.Time { return at }
+	server := ServerConfig([]tls.Certificate{serverCert}, nil)
+	server.Time = clk
+	var serverState *tls.SessionState
+	if err := (&SessionTickets{Time: clk}).Enable(server); err != nil {
+		t.Fatal(err)
+	}
+	server.WrapSession = func(cs tls.ConnectionState, ss *tls.SessionState) ([]byte, error) {
+		serverState = ss
+		return server.EncryptTicket(cs, ss)
+	}
+	cache := &recordingCache{ClientSessionCache: tls.NewLRUClientSessionCache(1)}
+	client := ClientConfig(nil, &Verifier{CAs: []*x509.Certificate{p.bpCA}, Time: clk})
+	client.Time = clk
+	client.ClientSessionCache = cache
+	var keyLog strings.Builder
+	client.KeyLogWriter = &keyLog
+	if r := handshake(t, client, server); r.clientErr != nil || r.serverErr != nil {
+		t.Fatalf("client: %v, server: %v", r.clientErr, r.serverErr)
+	}
+	if serverState == nil || cache.last == nil {
+		t.Fatal("no session")
+	}
+	_, clientState, err := cache.last.ResumptionState()
+	if err != nil || clientState == nil {
+		t.Fatalf("client session state: %v", err)
+	}
+	for name, st := range map[string]*tls.SessionState{"server": serverState, "client": clientState} {
+		created, err := sessionCreated(st)
+		if err != nil || !created.Equal(at) {
+			t.Errorf("%s: created %v, %v; want %v", name, created, err, at)
+		}
+	}
+	// The secret of a TLS 1.2 session is the master secret, which the key
+	// log has as "CLIENT_RANDOM <client random> <master secret>".
+	f := strings.Fields(keyLog.String())
+	if len(f) != 3 || f[0] != "CLIENT_RANDOM" {
+		t.Fatalf("key log %q", keyLog.String())
+	}
+	master, err := hex.DecodeString(f[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sha256.Sum256(master)
+	for name, st := range map[string]*tls.SessionState{"server": serverState, "client": clientState} {
+		if got, err := sessionSecret(st); err != nil || got != want {
+			t.Errorf("%s: secret hash %x, %v; want %x", name, got, err, want)
+		}
+	}
+}
+
+// recordingCache keeps the last session put into it.
+type recordingCache struct {
+	tls.ClientSessionCache
+	last *tls.ClientSessionState
+}
+
+func (c *recordingCache) Put(key string, cs *tls.ClientSessionState) {
+	if cs != nil {
+		c.last = cs
+	}
+	c.ClientSessionCache.Put(key, cs)
 }

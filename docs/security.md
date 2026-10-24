@@ -4,9 +4,21 @@ What ivory guarantees, what it relies on, and what it leaves to the
 product that uses it; Section 8 covers the `ivory` test tool. The [user guide](user-guide.md) shows how to use it;
 [compliance.md](compliance.md) maps TI requirements to code and tests.
 
-> **Status:** ivory has had a self-review, not an external one. Get an
-> external review of the Brainpool code and the patches before production
-> use.
+> **Status: experimental, not ready for production use in the TI.**
+> ivory has had a careful self-review and extensive testing, but no
+> independent security review, and it hasn't been tested against real TI
+> products yet. Before you adopt it, have an independent security review
+> done yourself; ivory's own reviews and tests don't replace it. The
+> review should cover at least:
+>
+> - the Brainpool arithmetic and its constant-time behavior
+>   (`brainpool`, [brainpool-constant-time.md](brainpool-constant-time.md));
+> - the overlay patches to `crypto/tls` and `crypto/x509`;
+> - the certificate checks (`ti.Verifier`, `tlsutil.ChainVerifier`);
+> - the TSL signature check with its XML canonicalization
+>   (`tsl`, `internal/xmldsig`) and the OCSP checks (`ocsp`);
+> - your own TLS configuration, key handling and use of the checks
+>   above, against the requirements your product must meet.
 
 ## 1. The patches
 
@@ -173,8 +185,8 @@ the product:
   document can't show the signature check one content and the caller
   another. Comments are not signed (exclusive canonicalization without
   comments) and are skipped when text is read. The canonicalization
-  is checked against libxml2 on real TSLs and fuzzed
-  (`FuzzCanonicalize`).
+  is checked against libxml2 on real TSLs and on generated hostile XML
+  (verdict and canonical form), and fuzzed (`FuzzCanonicalize`).
 - **Trust anchor and signer.** `TSL.Verify` trusts only the anchors it
   is given; the signer certificate must be issued by one of them, valid,
   with nonRepudiation and id-tsl-kp-tslSigning. Storing the anchor

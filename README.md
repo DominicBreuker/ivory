@@ -25,9 +25,15 @@ specified by gematik) requires. It keeps Go's own `crypto/tls` and
   tlsfuzzer, x509-limbo, Wycheproof, the RFC and Botan Brainpool test
   vectors, and fuzzing.
 
-> **Status: v0.3.** ivory has had a careful self-review, not an external
-> security review, and hasn't been tested against real TI products yet.
-> APIs may change before v1.0. Please read
+> **Status: experimental (v0.3), not ready for production use in the
+> TI.** ivory is developed with care: a self-review, Go's own test
+> suites, interop and conformance tests against other TLS stacks, and
+> fuzzing. But it has had no independent security review, and it hasn't
+> been tested against real TI products yet. If you consider ivory for a
+> product, have an independent security review of ivory, and of the way
+> your product uses it, done yourself before you adopt it; ivory's own
+> testing doesn't replace that review. APIs may change before v1.0.
+> Please read [SECURITY.md](SECURITY.md) and
 > [docs/security.md](docs/security.md) before you rely on it, and
 > [tell us](#feedback) how it works with your peers.
 
@@ -81,7 +87,7 @@ sets `GOFLAGS="-overlay=… -tags=ivory,ivory_core"` and
 mkdir ~/tlsdemo && cd ~/tlsdemo
 eval "$(~/ivory/scripts/ivory-overlay env -profile core)"
 go mod init example.com/tlsdemo
-go get github.com/DominicBreuker/ivory@v0.3.0   # the version of your ivory checkout
+go get github.com/DominicBreuker/ivory@v0.3.1   # the version of your ivory checkout
 # A Brainpool test identity and its CA from ivory's test PKI:
 cp ~/ivory/testdata/pki/bp256-server.pem server.pem
 cp ~/ivory/testdata/pki/bp256-server.key server.key

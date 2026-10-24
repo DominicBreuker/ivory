@@ -112,6 +112,14 @@ jobs:
           scripts/fetch-tsl-corpus.sh "$RUNNER_TEMP/tsl-corpus"
           eval "$(ivory-overlay env -profile ${{ matrix.profile }})"
           IVORY_TSL_CORPUS="$RUNNER_TEMP/tsl-corpus" IVORY_REQUIRE_TSL_CORPUS=1 go test -count=1 -v -run TestTSLCorpus ./tsl
+      - name: XML parsing and canonicalization against libxml2 (lxml), with the TSL corpus
+        if: matrix.profile == 'core'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lxml"
+          "$RUNNER_TEMP/lxml/bin/pip" install -q lxml==6.1.3
+          corpus=$(find "$RUNNER_TEMP/tsl-corpus" "$RUNNER_TEMP/gemlibpki/tsls" -type d | paste -sd:)
+          IVORY_LXML="$RUNNER_TEMP/lxml/bin/python" IVORY_REQUIRE_LXML=1 IVORY_LXML_CORPUS="$corpus" \
+            go test -count=1 -v -run TestLibxml2 ./internal/xmldsig
       - name: BoGo Renegotiate-* (materialized GOROOT)
         run: ivory-overlay bogo -profile ${{ matrix.profile }} -filter 'Renegotiate-*'
 

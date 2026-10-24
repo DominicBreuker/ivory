@@ -279,7 +279,11 @@ as is, with moved hunks, or not. Then it applies the literal rewrites in
 `tip-rewrites.txt` to the files the patches write: they follow changes on
 the development branch that the pinned release doesn't have yet (for
 example, crypto/tls test helpers that became functions), and the
-patches' upstream versions need them too. `-test` also builds that tree
+patches' upstream versions need them too. A `context:` rewrite instead
+changes the lines a patch expects in the tree (its context and removed
+lines) before the patch is applied, for a line next to a patch's change
+that changed on the development branch (for example, a BoGo test that
+was renamed next to one that P0 enables). `-test` also builds that tree
 and runs `go test -short` and `go vet` on `crypto/x509` and `crypto/tls`
 in it.
 

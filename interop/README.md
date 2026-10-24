@@ -100,6 +100,40 @@ the test.
 | F5 | `TestF5TLS13ServerCertificates` | `test-tls13-ecdsa-support.py` against a TLS 1.3 server with bP256, bP384, bP512 and P-256 identities (`tlsutil.GetCertificate`) | each scheme gets its identity; SHA-1 and SHA-224 fail; the P-384 and P-521 probes are skipped (no such identities in the test PKI) |
 | F6 | `TestF6KTCertificateRequest` | `test-certificate-request.py` against `ti.KTServer` on an ECDSA suite with a Brainpool client certificate | core: `rsa_sign, ecdsa_sign` and crypto/tls's schemes without SHA-1; kt: only `ecdsa_sign` (A_22454) and only its schemes (ECDSA, Ed25519), so tlsfuzzer's check that the two lists agree passes |
 
+### TLS-Anvil
+
+[TLS-Anvil](https://github.com/tls-attacker/TLS-Anvil) runs several
+hundred RFC 5246 and RFC 8446 compliance tests against a server or a
+client. `scripts/run-tls-anvil.sh <workdir>` runs it (Docker image,
+pinned by digest) against [testdata/anvil/peer](testdata/anvil/peer),
+built once with stock Go and once with ivory, in both roles, and
+compares each run with stock Go's run of the same role
+([testdata/anvil/compare](testdata/anvil/compare)): a test whose result
+differs and isn't listed in
+[testdata/anvil/expected.txt](testdata/anvil/expected.txt) fails the
+script. It isn't a `go test`; it takes about 40 minutes.
+
+| Run | Peer |
+|---|---|
+| `server-stock`, `client-stock` | stock crypto/tls, P-256 identity (the baseline) |
+| `server-nist`, `client-nist` | ivory build, defaults |
+| `server-brainpool` | brainpoolP256r1 identity, Brainpool groups and schemes |
+| `server-mixed` | as `server-brainpool`, plus a P-256 identity |
+| `client-brainpool` | Brainpool groups and schemes, `VerifyUnsupportedSignature` |
+
+What TLS-Anvil 1.5.3 can't test here: TLS 1.3 with only a Brainpool
+identity (its scan offers no RFC 8734 schemes in TLS 1.3, so
+`server-brainpool` is tested as a TLS 1.2 server, and `server-mixed`
+runs the TLS 1.3 tests with the P-256 identity), the RFC 8734 groups
+31–33 (its scan offers Brainpool in TLS 1.3 only as 26–28; F1 covers
+those key shares), TLS 1.3 against a Go client (its scan answers with a
+TLS 1.2 cipher suite, because crypto/tls lists those first), and session
+resumption: the server peer sends no session tickets, because
+crypto/tls sends TLS 1.3 tickets before the client's Finished, which
+TLS-Anvil can't decrypt. Whether the peer closes the connection right
+after a fatal alert varies from run to run, for stock Go too; `compare`
+ignores that check.
+
 ### Windows SChannel (.NET SslStream)
 
 Windows' TLS stack, as .NET's `SslStream` uses it, against Go with the
