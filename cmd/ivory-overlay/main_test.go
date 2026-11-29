@@ -433,3 +433,40 @@ func TestRewrites(t *testing.T) {
 		t.Errorf("a file outside the patch changed: %q", b)
 	}
 }
+
+func TestTipPatches(t *testing.T) {
+	dir := t.TempDir()
+	patches, tip := filepath.Join(dir, "patches"), filepath.Join(dir, "tip")
+	os.MkdirAll(patches, 0o755)
+	for _, name := range []string{"0000-a.patch", "0100-b.patch"} {
+		os.WriteFile(filepath.Join(patches, name), []byte(testPatch), 0o644)
+	}
+	var ps []*patch
+	for _, name := range []string{"0000-a.patch", "0100-b.patch"} {
+		p, err := readPatch(filepath.Join(patches, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ps = append(ps, p)
+	}
+	// No overlay/tip: the patches as they are.
+	got, rebased, err := tipPatches(tip, patches, ps)
+	if err != nil || !slices.Equal(got, ps) || len(rebased) != 0 {
+		t.Fatalf("no tip directory: %v, %v, %v", got, rebased, err)
+	}
+	os.MkdirAll(tip, 0o755)
+	tipPatch := strings.Replace(testPatch, "Base: go1.99.1.", "Base: tip.", 1)
+	os.WriteFile(filepath.Join(tip, "0100-b.patch"), []byte(tipPatch), 0o644)
+	got, rebased, err = tipPatches(tip, patches, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0] != ps[0] || string(got[1].data) != tipPatch || !rebased["0100-b.patch"] || len(rebased) != 1 {
+		t.Errorf("tipPatches = %v, %v", got, rebased)
+	}
+	// A version of a patch that doesn't exist (renamed) is an error.
+	os.WriteFile(filepath.Join(tip, "0200-c.patch"), []byte(testPatch), 0o644)
+	if _, _, err := tipPatches(tip, patches, ps); err == nil || !strings.Contains(err.Error(), "0200-c.patch") {
+		t.Errorf("stray version: err = %v", err)
+	}
+}

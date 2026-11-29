@@ -31,7 +31,7 @@ a certificate with such a key:
 
 The new GODEBUG setting x509unknowncurve=0 restores the parse error.
 
-ivory: P1, profiles core and kt. Base: go1.27.2. Upstream: proposal A.
+ivory: P1, profiles core and kt. Base: go1.27.4. Upstream: proposal A.
 The overlay's table entry is {Name: "x509unknowncurve", Package:
 "crypto/x509"}, on whatever the module's Go version; the upstream CL
 uses Changed: <minor>, Old: "0" and documents the setting in
@@ -741,7 +741,7 @@ new file mode 100644
 diff --git a/src/crypto/x509/verify.go b/src/crypto/x509/verify.go
 --- a/src/crypto/x509/verify.go
 +++ b/src/crypto/x509/verify.go
-@@ -551,6 +551,12 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
+@@ -553,6 +553,12 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
  	if len(c.Raw) == 0 {
  		return nil, errNotParsed
  	}
@@ -754,7 +754,7 @@ diff --git a/src/crypto/x509/verify.go b/src/crypto/x509/verify.go
  	for i := 0; i < opts.Intermediates.len(); i++ {
  		c, _, err := opts.Intermediates.cert(i)
  		if err != nil {
-@@ -567,10 +573,10 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
+@@ -569,10 +575,10 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
  		// i.e. if SetFallbackRoots was called with x509usefallbackroots=1.
  		systemPool := systemRootsPool()
  		if opts.Roots == nil && (systemPool == nil || systemPool.systemPool) {
@@ -767,7 +767,7 @@ diff --git a/src/crypto/x509/verify.go b/src/crypto/x509/verify.go
  			// If the platform verifier succeeded, or there are no additional
  			// roots, return the platform verifier result. Otherwise, continue
  			// with the Go verifier.
-@@ -666,6 +672,27 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
+@@ -671,6 +677,27 @@ func (c *Certificate) Verify(opts VerifyOptions) ([][]*Certificate, error) {
  	return candidateChains, nil
  }
  

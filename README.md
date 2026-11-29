@@ -87,7 +87,7 @@ sets `GOFLAGS="-overlay=… -tags=ivory,ivory_core"` and
 mkdir ~/tlsdemo && cd ~/tlsdemo
 eval "$(~/ivory/scripts/ivory-overlay env -profile core)"
 go mod init example.com/tlsdemo
-go get github.com/DominicBreuker/ivory@v0.3.1   # the version of your ivory checkout
+go get github.com/DominicBreuker/ivory@v0.3.2   # the version of your ivory checkout
 # A Brainpool test identity and its CA from ivory's test PKI:
 cp ~/ivory/testdata/pki/bp256-server.pem server.pem
 cp ~/ivory/testdata/pki/bp256-server.key server.key
@@ -202,7 +202,7 @@ the overlay; without the tag, such files are left out.
 
 | Go release | Overlay profiles | Status |
 |---|---|---|
-| go1.27.2 | core, kt | pinned |
+| go1.27.4 | core, kt | pinned |
 
 Each ivory version supports exactly one Go release, the one in
 `overlay/GOVERSION`. New Go patch releases are adopted with

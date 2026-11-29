@@ -5,6 +5,25 @@ a minor version may change APIs. Each version supports one Go release
 (README.md, "Supported Go versions"); a new Go patch release gives a new
 ivory patch version.
 
+## v0.3.2
+
+**Go release:** go1.27.4 (was go1.27.2), profiles `core` and `kt`.
+go1.27.4 includes security fixes in the go command, cgo and the linker
+(cgo flags, `.syso` files) and in `net/http`; see Go's release notes.
+Rebuild with `scripts/ivory-overlay toolchain` and `env`, which fetch
+and select the new release. The patches do what they did; P5 was
+rebased onto a reworded comment. As in go1.27.4 itself,
+`Config.SignatureSchemes` no longer puts ML-DSA into the
+`signature_algorithms_cert` extension (ivory's
+`tlsutil.SignatureSchemes()` has no ML-DSA).
+
+**Tooling:** `ivory-overlay tipcheck` applies a patch's rebased version
+from `overlay/tip/` when there is one. P2–P5 have one: Go's development
+branch reworked how `crypto/tls` advertises signature algorithms (no
+`signature_algorithms_cert` extension by default) and gave its helpers a
+FIPS 140-3 argument, which the patches as made for go1.27.4 can't
+follow.
+
 ## v0.3.1
 
 **Changed:** the XML parser behind `tsl` rejects malformed markup

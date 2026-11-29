@@ -19,13 +19,18 @@ func tipFlags(fs *flag.FlagSet, w *workspace) {
 
 // cmdTipcheck applies the profile's patches to the tip of Go's development
 // branch, in order, and reports for each patch whether it applies as is,
-// applies with moved hunks, or has hunks that don't apply. It exits with
-// status 1 if a patch doesn't apply or, with -test, if the tests fail.
+// applies with moved hunks, or has hunks that don't apply. A patch with a
+// version in overlay/tip is applied in that version. It exits with status 1
+// if a patch doesn't apply or, with -test, if the tests fail.
 func cmdTipcheck(w *workspace, args []string) error {
 	if err := noArgs(args); err != nil {
 		return err
 	}
 	ps, err := w.profilePatches()
+	if err != nil {
+		return err
+	}
+	ps, rebased, err := tipPatches(w.tipPatchesDir(), w.patchesDir(), ps)
 	if err != nil {
 		return err
 	}
@@ -57,7 +62,10 @@ func cmdTipcheck(w *workspace, args []string) error {
 	defer os.RemoveAll(tmp)
 	failed := false
 	for _, p := range ps {
-		if data := rewriteContext(p, rws, counts); !bytes.Equal(data, p.data) {
+		name := p.name
+		if rebased[p.name] {
+			name += " (overlay/tip)"
+		} else if data := rewriteContext(p, rws, counts); !bytes.Equal(data, p.data) {
 			q := *p
 			q.path, q.data = filepath.Join(tmp, p.name), data
 			if err := os.WriteFile(q.path, data, 0o644); err != nil {
@@ -69,17 +77,17 @@ func cmdTipcheck(w *workspace, args []string) error {
 		switch {
 		case err != nil:
 			failed = true
-			fmt.Printf("FAIL     %s\n", p.name)
+			fmt.Printf("FAIL     %s\n", name)
 			for _, s := range problems {
 				fmt.Printf("           %s\n", s)
 			}
 		case len(a.offsets) > 0:
-			fmt.Printf("offsets  %s\n", p.name)
+			fmt.Printf("offsets  %s\n", name)
 			for _, s := range a.offsets {
 				fmt.Printf("           %s\n", s)
 			}
 		default:
-			fmt.Printf("ok       %s\n", p.name)
+			fmt.Printf("ok       %s\n", name)
 		}
 	}
 	if failed {
@@ -130,6 +138,50 @@ func cmdTipcheck(w *workspace, args []string) error {
 // need the same rewrites; the overlay can't have them.
 func (w *workspace) tipRewritesFile() string {
 	return filepath.Join(w.root, "overlay", "tip-rewrites.txt")
+}
+
+// tipPatchesDir holds versions of patches rebased onto Go's development
+// branch, under the name of the patch in overlay/patches, for changes there
+// that rewrites can't follow, such as a function that gained a parameter.
+// They are the patches' upstream versions and the starting point for the
+// next Go minor release; change them together with the patches.
+func (w *workspace) tipPatchesDir() string {
+	return filepath.Join(w.root, "overlay", "tip")
+}
+
+// tipPatches returns ps with each patch replaced by its version in dir, if
+// there is one, and the names of the patches it replaced. Every file in dir
+// must be the version of a patch in patchesDir, so that a renamed patch
+// doesn't leave its version behind.
+func tipPatches(dir, patchesDir string, ps []*patch) ([]*patch, map[string]bool, error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return ps, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	versions := map[string]bool{}
+	for _, e := range entries {
+		if _, err := os.Stat(filepath.Join(patchesDir, e.Name())); err != nil {
+			return nil, nil, fmt.Errorf("%s: no patch of that name in %s", filepath.Join(dir, e.Name()), patchesDir)
+		}
+		versions[e.Name()] = true
+	}
+	out := make([]*patch, len(ps))
+	rebased := map[string]bool{}
+	for i, p := range ps {
+		out[i] = p
+		if versions[p.name] {
+			q, err := readPatch(filepath.Join(dir, p.name))
+			if err != nil {
+				return nil, nil, err
+			}
+			out[i] = q
+			rebased[p.name] = true
+		}
+	}
+	return out, rebased, nil
 }
 
 // A rewrite replaces old with new. A context rewrite applies to the lines

@@ -42,7 +42,7 @@ signer uses a private-use scheme for P-256 with SHA-256, its certificate
 names a made-up curve, and the peer verifies it with
 Config.VerifyUnsupportedSignature.
 
-ivory: P3, profiles core and kt. Base: go1.27.2 with P0-P2. Upstream:
+ivory: P3, profiles core and kt. Base: go1.27.4 with P0-P2. Upstream:
 proposal B. Requirements: A_17089-03, A_22453 (gemSpec_Krypt V2.51.0,
 gemSpec_KT V3.17.1).
 Status: TLS 1.2 and TLS 1.3.

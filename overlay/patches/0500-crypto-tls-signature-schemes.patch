@@ -27,7 +27,7 @@ The field is provisional: if golang/go#63527 adds such a list, this
 change reduces to allowing algorithms this package doesn't implement in
 it when VerifyUnsupportedSignature is set.
 
-ivory: P5, profiles core and kt. Base: go1.27.2 with P0-P4.
+ivory: P5, profiles core and kt. Base: go1.27.4 with P0-P4.
 Upstream: via golang/go#63527 (provisional). Requirement: A_18467
 (gemSpec_Krypt V2.51.0).
 Status: TLS 1.3; provisional API.
@@ -67,7 +67,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  		DynamicRecordSizingDisabled:         c.DynamicRecordSizingDisabled,
  		Renegotiation:                       c.Renegotiation,
  		KeyLogWriter:                        c.KeyLogWriter,
-@@ -1994,6 +2012,43 @@ func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, isCert bool
+@@ -1999,6 +2017,43 @@ func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, isCert bool
  	return false
  }
  
@@ -108,7 +108,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 +	})
 +}
 +
- // supportedSignatureAlgorithmsCert returns the supported algorithms for
+ // supportedSignatureAlgorithmsCert returns the algorithms to advertise for
  // signatures in certificates.
  func supportedSignatureAlgorithmsCert(minVers, maxVers uint16) []SignatureScheme {
 diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_client.go

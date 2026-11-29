@@ -35,7 +35,7 @@ a P-256 point, and a hook that verifies with crypto/ecdsa. Schemes that
 were not advertised, or that don't match the suite, are produced by a
 connection wrapper that rewrites the peer's handshake message.
 
-ivory: P2, profiles core and kt. Base: go1.27.2 with P0 and P1.
+ivory: P2, profiles core and kt. Base: go1.27.4 with P0 and P1.
 Upstream: proposal B. Requirements: A_17124-03, A_22455, A_22890
 (gemSpec_Krypt V2.51.0, gemSpec_KT V3.17.1).
 Status: TLS 1.2 and TLS 1.3. The TLS 1.3 hook path

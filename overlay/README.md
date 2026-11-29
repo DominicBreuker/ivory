@@ -245,11 +245,12 @@ specific to eHealth card terminals and stay in the overlay.
 
 | Path | Contents |
 |---|---|
-| `GOVERSION` | the pinned Go release, for example `go1.27.2` |
+| `GOVERSION` | the pinned Go release, for example `go1.27.4` |
 | `patches/` | one patch per concern, paths `src/...` relative to GOROOT, against the pinned release |
 | `profiles/<name>.txt` | the patches of a profile, in order |
 | `pins/<version>.sha256` | SHA-256 of every pristine file the patches touch |
 | `tip-rewrites.txt` | rewrites that adapt the patched files to Go's development branch (`tipcheck`) |
+| `tip/<patch>` | a patch rebased onto Go's development branch, which `tipcheck` applies instead of `patches/<patch>` |
 
 ## Building
 
@@ -283,7 +284,14 @@ patches' upstream versions need them too. A `context:` rewrite instead
 changes the lines a patch expects in the tree (its context and removed
 lines) before the patch is applied, for a line next to a patch's change
 that changed on the development branch (for example, a BoGo test that
-was renamed next to one that P0 enables). `-test` also builds that tree
+was renamed next to one that P0 enables). A patch that needs more than
+that, because the code it changes was reworked on the development
+branch (for example, a function that gained a parameter), gets a
+rebased version under `tip/`, with the same file name: `tipcheck`
+applies that version instead, without context rewrites, and marks it
+`(overlay/tip)` in its report. These versions are the patches' upstream
+versions and the starting point for the next Go minor release; a change
+to a patch that has one goes into both. `-test` also builds that tree
 and runs `go test -short` and `go vet` on `crypto/x509` and `crypto/tls`
 in it.
 

@@ -15,7 +15,7 @@ is unchanged, so the recorded handshake tests keep their ClientHello.
 Servers are not changed: they choose the certificate first, and the
 suite must match its key.
 
-ivory: P7, profile kt only. Base: go1.27.2 with P0-P5 and P6.
+ivory: P7, profile kt only. Base: go1.27.4 with P0-P5 and P6.
 Requirements: A_17124-03 item 3, A_17094-02 (gemSpec_Krypt V2.51.0).
 Upstream: never. Probe: K1.
 

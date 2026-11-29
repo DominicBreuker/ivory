@@ -43,7 +43,7 @@ invalid key share fails as for the built-in groups.
 The tests wrap crypto/ecdh's P-256 and X25519 as KEMs under private-use
 group IDs (RFC 8446 reserves 0xFE00-0xFEFF).
 
-ivory: P4, profiles core and kt. Base: go1.27.2 with P0-P3.
+ivory: P4, profiles core and kt. Base: go1.27.4 with P0-P3.
 Upstream: proposal C. Requirements: GS-A_4384-03, A_17094-02, A_23912,
 A_23913 (gemSpec_Krypt V2.51.0).
 Status: TLS 1.2 and TLS 1.3.

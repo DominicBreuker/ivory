@@ -480,7 +480,7 @@ gopls command line above):
 
 ```json
 {
-  "go.goroot": "/home/you/.cache/ivory/goroot/go1.27.2-core",
+  "go.goroot": "/home/you/.cache/ivory/goroot/go1.27.4-core",
   "go.toolsEnvVars": { "GOFLAGS": "-tags=ivory,ivory_core", "GOTOOLCHAIN": "local" },
   "gopls": { "build.buildFlags": ["-tags=ivory,ivory_core"] }
 }

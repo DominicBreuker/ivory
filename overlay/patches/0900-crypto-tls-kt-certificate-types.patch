@@ -26,7 +26,7 @@ the server no longer offers on its ECDSA suite. Five BoGo tests in
 which a client signs with an ECDSA or Ed25519 key towards a server with
 an RSA certificate are disabled.
 
-ivory: P6, profile kt only. Base: go1.27.2 with P0-P5.
+ivory: P6, profile kt only. Base: go1.27.4 with P0-P5.
 Requirement: A_22454 (gemSpec_Krypt V2.51.0). Upstream: never.
 Probe: K3.
 

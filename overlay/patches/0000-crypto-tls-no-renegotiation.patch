@@ -13,7 +13,7 @@ refuses a HelloRequest still sends it as a warning.
 Re-enable BoGo's Renegotiate-Server-Forbidden.
 
 ivory: P0, profile core. Requirement: GS-A_5524 (gemSpec_KT V3.17.1).
-Base: go1.27.2. Upstream: a bug fix; to be filed first.
+Base: go1.27.4. Upstream: a bug fix; to be filed first.
 
 --- a/src/crypto/tls/bogo_config.json
 +++ b/src/crypto/tls/bogo_config.json
