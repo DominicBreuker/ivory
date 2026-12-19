@@ -1,6 +1,7 @@
 package ocsp
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"math/big"
@@ -31,8 +32,8 @@ func TestCertIDEdges(t *testing.T) {
 		"other serial":     func(id *CertID) { id.SerialNumber = new(big.Int).Add(id.SerialNumber, big.NewInt(1)) },
 		"no serial":        func(id *CertID) { id.SerialNumber = nil },
 		"unsupported hash": func(id *CertID) { id.HashAlgorithm = crypto.MD5 },
-		"other name hash":  func(id *CertID) { id.IssuerNameHash = append([]byte{1}, id.IssuerNameHash[1:]...) },
-		"other key hash":   func(id *CertID) { id.IssuerKeyHash = append([]byte{1}, id.IssuerKeyHash[1:]...) },
+		"other name hash":  func(id *CertID) { id.IssuerNameHash = flipFirstByte(id.IssuerNameHash) },
+		"other key hash":   func(id *CertID) { id.IssuerKeyHash = flipFirstByte(id.IssuerKeyHash) },
 	} {
 		id := *good
 		mod(&id)
@@ -47,6 +48,16 @@ func TestCertIDEdges(t *testing.T) {
 	if good.Matches(f.ca, f.ca) {
 		t.Error("matches the issuer itself")
 	}
+}
+
+// flipFirstByte returns a copy of b with its first byte inverted, so that
+// it differs from b whatever b holds. (Setting the byte to a constant left
+// the hash unchanged whenever it already had that value: 1 in 256 runs
+// with a random issuer key.)
+func flipFirstByte(b []byte) []byte {
+	c := bytes.Clone(b)
+	c[0] ^= 0xff
+	return c
 }
 
 // TestMissingCertificate checks that Verify and Check refuse to run

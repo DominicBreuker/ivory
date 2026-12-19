@@ -44,7 +44,7 @@ The tests wrap crypto/ecdh's P-256 and X25519 as KEMs under private-use
 group IDs (RFC 8446 reserves 0xFE00-0xFEFF).
 
 ivory: P4, profiles core and kt. Base: golang/go master
-3fabb12e (2026-11-27) with P0-P3.
+8b66a5f5 (2026-12-11) with P0-P3.
 Upstream: proposal C. Requirements: GS-A_4384-03, A_17094-02, A_23912,
 A_23913 (gemSpec_Krypt V2.51.0).
 Status: TLS 1.2 and TLS 1.3.
@@ -52,8 +52,8 @@ Status: TLS 1.2 and TLS 1.3.
 diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 --- a/src/crypto/tls/common.go
 +++ b/src/crypto/tls/common.go
-@@ -865,6 +865,21 @@ type Config struct {
- 	// GODEBUG=tlsmlkem=0 or the GODEBUG=tlssecpmlkem=0 environment variable.
+@@ -872,6 +872,22 @@ type Config struct {
+ 	// Set GODEBUG=tlsdemote256ecc=0 to restore the previous order and key shares.
  	CurvePreferences []CurveID
  
 +	// KeyExchanges are additional key exchange groups, implemented outside
@@ -66,15 +66,16 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 +	// server may ask for one with a HelloRetryRequest. A client that offers
 +	// TLS 1.2 and TLS 1.3 lists the groups for TLS 1.2 only after the
 +	// others, and doesn't offer TLS 1.3 if it has no group for it. They
-+	// are never used in FIPS 140-3 mode. It is an error if an entry's ID is
-+	// a built-in group, or if two entries have the same ID for overlapping
++	// are never used in FIPS 140-3 mode, nor with the tlskex GODEBUG
++	// setting other than all. It is an error if an entry's ID is a
++	// built-in group, or if two entries have the same ID for overlapping
 +	// versions.
 +	KeyExchanges []KeyExchange
 +
  	// DynamicRecordSizingDisabled disables adaptive sizing of TLS records.
  	// When true, the largest possible TLS record size is always used. When
  	// false, the size of TLS records may be adjusted in an attempt to
-@@ -1090,6 +1105,7 @@ func (c *Config) Clone() *Config {
+@@ -1097,6 +1113,7 @@ func (c *Config) Clone() *Config {
  		MinVersion:                          c.MinVersion,
  		MaxVersion:                          c.MaxVersion,
  		CurvePreferences:                    c.CurvePreferences,
@@ -82,7 +83,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  		DynamicRecordSizingDisabled:         c.DynamicRecordSizingDisabled,
  		Renegotiation:                       c.Renegotiation,
  		KeyLogWriter:                        c.KeyLogWriter,
-@@ -1314,6 +1330,12 @@ func (c *Config) supportedVersions(isClient, isQUIC bool) []uint16 {
+@@ -1325,6 +1342,12 @@ func (c *Config) supportedVersions(isClient, isQUIC bool) []uint16 {
  		}
  		versions = append(versions, v)
  	}
@@ -95,7 +96,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  	return versions
  }
  
-@@ -1339,6 +1361,75 @@ func supportedVersionsFromMax(maxVersion uint16) []uint16 {
+@@ -1350,6 +1373,75 @@ func supportedVersionsFromMax(maxVersion uint16) []uint16 {
  	return versions
  }
  
@@ -171,7 +172,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  // supportsUnsupportedPeerKey reports whether a peer certificate whose public
  // key this package doesn't support may be used in a connection of version
  // vers, with VerifyUnsupportedSignature.
-@@ -1347,12 +1438,23 @@ func (c *Config) supportsUnsupportedPeerKey(vers uint16) bool {
+@@ -1358,7 +1450,15 @@ func (c *Config) supportsUnsupportedPeerKey(vers uint16) bool {
  }
  
  func (c *Config) curvePreferences(version uint16) []CurveID {
@@ -188,8 +189,10 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  		return !c.supportsCurve(version, x)
  	})
  }
+@@ -1369,6 +1469,9 @@ func (c *Config) supportsCurve(version uint16, x CurveID) bool {
  
- func (c *Config) supportsCurve(version uint16, x CurveID) bool {
+ // curveEnabled checks the configured curves without applying tlskex.
+ func (c *Config) curveEnabled(version uint16, x CurveID) bool {
 +	if c.keyExchange(version, x) != nil {
 +		return len(c.CurvePreferences) == 0 || slices.Contains(c.CurvePreferences, x)
 +	}
@@ -199,7 +202,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_client.go
 --- a/src/crypto/tls/handshake_client.go
 +++ b/src/crypto/tls/handshake_client.go
-@@ -58,6 +58,10 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echCli
+@@ -58,6 +58,10 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, map[CurveID]*keySharePrivateK
  		return nil, nil, nil, errors.New("tls: NextProtos values too large")
  	}
  
@@ -209,19 +212,10 @@ diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_clien
 +
  	supportedVersions := config.supportedVersions(roleClient, c.quic != nil)
  	if len(supportedVersions) == 0 {
- 		return nil, nil, nil, errors.New("tls: no supported versions satisfy MinVersion and MaxVersion")
-@@ -145,7 +149,7 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echCli
- 		// key share for. All the PQ hybrids sort first, and produce a fallback
- 		// ECDH share.
- 		curveID := hello.supportedCurves[0]
--		ke, err := keyExchangeForCurveID(curveID)
-+		ke, err := config.keyExchangeForCurveID(curveID)
+ 		const msg = "tls: no supported versions satisfy MinVersion and MaxVersion"
+@@ -149,6 +153,16 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, map[CurveID]*keySharePrivateK
  		if err != nil {
- 			return nil, nil, nil, errors.New("tls: internal error: supportsCurve accepted unimplemented curve")
- 		}
-@@ -157,6 +161,16 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echCli
- 		if len(hello.keyShares) == 2 && !slices.Contains(hello.supportedCurves, hello.keyShares[1].group) {
- 			hello.keyShares = hello.keyShares[:1]
+ 			return nil, nil, nil, err
  		}
 +
 +		// Config.KeyExchanges may be limited to TLS 1.2. Offer those after
@@ -236,19 +230,19 @@ diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_clien
  	}
  
  	if c.quic != nil {
+@@ -225,7 +239,7 @@ func (c *Config) clientKeyShares(curves []CurveID) (map[CurveID]*keySharePrivate
+ 	keys := make(map[CurveID]*keySharePrivateKeys)
+ 	var shares []keyShare
+ 	for _, group := range groups {
+-		ke, err := keyExchangeForCurveID(group)
++		ke, err := c.keyExchangeForCurveID(group)
+ 		if err != nil {
+ 			return nil, nil, errors.New("tls: internal error: supportsCurve accepted unimplemented curve")
+ 		}
 diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake_client_tls13.go
 --- a/src/crypto/tls/handshake_client_tls13.go
 +++ b/src/crypto/tls/handshake_client_tls13.go
-@@ -54,7 +54,7 @@ func (hs *clientHandshakeStateTLS13) handshake() error {
- 	}
- 
- 	// Consistency check on the presence of a keyShare and its parameters.
--	if hs.keyShareKeys == nil || (hs.keyShareKeys.ecdhe == nil && hs.keyShareKeys.mlkem == nil) ||
-+	if hs.keyShareKeys == nil || (hs.keyShareKeys.ecdhe == nil && hs.keyShareKeys.mlkem == nil && hs.keyShareKeys.external == nil) ||
- 		len(hs.hello.keyShares) == 0 {
- 		return c.sendAlert(alertInternalError)
- 	}
-@@ -328,7 +328,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
+@@ -327,7 +327,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
  	// a group we advertised but did not send a key share for, and send a key
  	// share for it this time.
  	if curveID := hs.serverHello.selectedGroup; curveID != 0 {
@@ -257,7 +251,7 @@ diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake
  			c.sendAlert(alertIllegalParameter)
  			return errors.New("tls: server selected unsupported group")
  		}
-@@ -338,7 +338,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
+@@ -335,7 +335,7 @@ func (hs *clientHandshakeStateTLS13) processHelloRetryRequest() error {
  			c.sendAlert(alertIllegalParameter)
  			return errors.New("tls: server sent an unnecessary HelloRetryRequest key_share")
  		}
@@ -266,12 +260,12 @@ diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake
  		if err != nil {
  			c.sendAlert(alertInternalError)
  			return errors.New("tls: internal error: supportsCurve accepted unimplemented curve")
-@@ -489,7 +489,7 @@ func (hs *clientHandshakeStateTLS13) processServerHello() error {
- func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
+@@ -486,7 +486,7 @@ func (hs *clientHandshakeStateTLS13) establishHandshakeKeys() error {
  	c := hs.c
  
--	ke, err := keyExchangeForCurveID(hs.serverHello.serverShare.group)
-+	ke, err := c.config.keyExchangeForCurveID(hs.serverHello.serverShare.group)
+ 	serverShare := hs.serverHello.serverShare
+-	ke, err := keyExchangeForCurveID(serverShare.group)
++	ke, err := c.config.keyExchangeForCurveID(serverShare.group)
  	if err != nil {
  		c.sendAlert(alertInternalError)
  		return err
@@ -292,7 +286,7 @@ diff --git a/src/crypto/tls/handshake_server.go b/src/crypto/tls/handshake_serve
 diff --git a/src/crypto/tls/handshake_server_tls13.go b/src/crypto/tls/handshake_server_tls13.go
 --- a/src/crypto/tls/handshake_server_tls13.go
 +++ b/src/crypto/tls/handshake_server_tls13.go
-@@ -246,7 +246,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
+@@ -257,7 +257,7 @@ func (hs *serverHandshakeStateTLS13) processClientHello() error {
  	}
  	c.curveID = selectedGroup
  
@@ -360,7 +354,7 @@ diff --git a/src/crypto/tls/key_agreement.go b/src/crypto/tls/key_agreement.go
  	if ka.version >= VersionTLS12 {
  		ka.signatureAlgorithm, err = selectSignatureScheme(ka.version, cert, clientHello.supportedSignatureAlgorithms, fips140Restrictions(config.noFIPS140Restrictions))
  		if err != nil {
-@@ -256,6 +270,14 @@ func (ka *ecdheKeyAgreement) processClientKeyExchange(config *Config, cert *Cert
+@@ -259,6 +273,14 @@ func (ka *ecdheKeyAgreement) processClientKeyExchange(config *Config, cert *Cert
  		return nil, errClientKeyExchange
  	}
  
@@ -375,7 +369,7 @@ diff --git a/src/crypto/tls/key_agreement.go b/src/crypto/tls/key_agreement.go
  	peerKey, err := ka.key.Curve().NewPublicKey(ckx.ciphertext[1:])
  	if err != nil {
  		return nil, errClientKeyExchange
-@@ -309,26 +331,38 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
+@@ -312,26 +334,38 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
  		return errors.New("tls: server selected unoffered curve")
  	}
  
@@ -431,7 +425,7 @@ diff --git a/src/crypto/tls/key_agreement.go b/src/crypto/tls/key_agreement.go
  	ka.ckx = new(clientKeyExchangeMsg)
  	ka.ckx.ciphertext = make([]byte, 1+len(ourPublicKey))
  	ka.ckx.ciphertext[0] = byte(len(ourPublicKey))
-@@ -336,6 +370,7 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
+@@ -339,6 +373,7 @@ func (ka *ecdheKeyAgreement) processServerKeyExchange(config *Config, clientHell
  
  	var sigType uint8
  	var sigHash crypto.Hash
@@ -443,7 +437,7 @@ diff --git a/src/crypto/tls/key_exchange_test.go b/src/crypto/tls/key_exchange_t
 new file mode 100644
 --- /dev/null
 +++ b/src/crypto/tls/key_exchange_test.go
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,578 @@
 +// Copyright 2026 The Go Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style
 +// license that can be found in the LICENSE file.
@@ -590,12 +584,12 @@ new file mode 100644
 +		if err != nil {
 +			t.Fatal(err)
 +		}
-+		want := []CurveID{X25519, CurveP256, CurveP384, CurveP521, testGroupP256}
++		want := []CurveID{CurveP384, CurveP521, X25519, CurveP256, testGroupP256}
 +		if !slices.Equal(*groups, want) {
 +			t.Errorf("supported_groups = %v, want %v", *groups, want)
 +		}
-+		if ss.CurveID != X25519 {
-+			t.Errorf("CurveID = %v, want X25519", ss.CurveID)
++		if ss.CurveID != CurveP384 {
++			t.Errorf("CurveID = %v, want CurveP384", ss.CurveID)
 +		}
 +	})
 +
@@ -999,6 +993,25 @@ new file mode 100644
 +			}
 +			if err != nil && !strings.Contains(err.Error(), "KeyExchanges") {
 +				t.Errorf("err = %v, want an error about KeyExchanges", err)
++			}
++		})
++	}
++}
++
++func TestKeyExchangePolicy(t *testing.T) {
++	skipFIPS(t) // KeyExchanges is ignored in FIPS 140-3 mode; see TestKeyExchangeFIPS.
++	// tlskex allows only groups it knows, so external groups are disabled
++	// by any setting other than all.
++	var kem testKEM
++	config := &Config{KeyExchanges: []KeyExchange{kem.keyExchange(testGroupP256, ecdh.P256())}}
++	for _, policy := range []string{"all", "no256ecc", "pq"} {
++		t.Run(policy, func(t *testing.T) {
++			setPolicy(t, policy, "all")
++			for _, vers := range []uint16{VersionTLS12, VersionTLS13} {
++				got := slices.Contains(config.curvePreferences(vers), testGroupP256)
++				if want := policy == "all"; got != want {
++					t.Errorf("version %x: external group offered = %v, want %v", vers, got, want)
++				}
 +			}
 +		})
 +	}

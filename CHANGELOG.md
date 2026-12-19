@@ -5,6 +5,12 @@ a minor version may change APIs. Each version supports one Go release
 (README.md, "Supported Go versions"); a new Go patch release gives a new
 ivory patch version.
 
+## Unreleased
+
+**Tests:** `ocsp.TestCertIDEdges` failed in about 1 of 256 runs (its
+"other key hash" case could leave the hash unchanged); it now always
+changes it. No change outside the test.
+
 ## v0.3.2
 
 **Go release:** go1.27.4 (was go1.27.2), profiles `core` and `kt`.

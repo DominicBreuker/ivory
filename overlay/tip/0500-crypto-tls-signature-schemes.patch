@@ -30,7 +30,7 @@ change reduces to allowing algorithms this package doesn't implement in
 it when VerifyUnsupportedSignature is set.
 
 ivory: P5, profiles core and kt. Base: golang/go master
-3fabb12e (2026-11-27) with P0-P4.
+8b66a5f5 (2026-12-11) with P0-P4.
 Upstream: via golang/go#63527 (provisional). Requirement: A_18467
 (gemSpec_Krypt V2.51.0).
 Status: TLS 1.3; provisional API.
@@ -38,7 +38,7 @@ Status: TLS 1.3; provisional API.
 diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 --- a/src/crypto/tls/common.go
 +++ b/src/crypto/tls/common.go
-@@ -880,6 +880,23 @@ type Config struct {
+@@ -888,6 +888,23 @@ type Config struct {
  	// versions.
  	KeyExchanges []KeyExchange
  
@@ -62,7 +62,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  	// DynamicRecordSizingDisabled disables adaptive sizing of TLS records.
  	// When true, the largest possible TLS record size is always used. When
  	// false, the size of TLS records may be adjusted in an attempt to
-@@ -1106,6 +1123,7 @@ func (c *Config) Clone() *Config {
+@@ -1114,6 +1131,7 @@ func (c *Config) Clone() *Config {
  		MaxVersion:                          c.MaxVersion,
  		CurvePreferences:                    c.CurvePreferences,
  		KeyExchanges:                        c.KeyExchanges,
@@ -70,7 +70,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  		DynamicRecordSizingDisabled:         c.DynamicRecordSizingDisabled,
  		Renegotiation:                       c.Renegotiation,
  		KeyLogWriter:                        c.KeyLogWriter,
-@@ -2069,6 +2087,49 @@ func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, use sigAlgU
+@@ -2101,6 +2119,52 @@ func isDisabledSignatureAlgorithm(version uint16, s SignatureScheme, use sigAlgU
  	return false
  }
  
@@ -105,6 +105,9 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 +func (c *Config) signatureSchemes(minVers, maxVers uint16, use sigAlgUse) []SignatureScheme {
 +	fips := fips140Restrictions(c.noFIPS140Restrictions)
 +	return slices.DeleteFunc(slices.Clone(c.SignatureSchemes), func(s SignatureScheme) bool {
++		if !authPolicyAllowsSignatureAlgorithm(maxVers, s) {
++			return true
++		}
 +		if _, _, err := typeAndHashFromSignatureScheme(s); err != nil {
 +			return maxVers < VersionTLS13 || !c.supportsUnsupportedPeerKey(VersionTLS13)
 +		}
@@ -123,7 +126,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_client.go
 --- a/src/crypto/tls/handshake_client.go
 +++ b/src/crypto/tls/handshake_client.go
-@@ -124,7 +124,7 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, *keySharePrivateKeys, *echCli
+@@ -131,7 +131,7 @@ func (c *Conn) makeClientHello() (*clientHelloMsg, map[CurveID]*keySharePrivateK
  
  	if maxVersion >= VersionTLS12 {
  		hello.supportedSignatureAlgorithms, hello.supportedSignatureAlgorithmsCert =
@@ -131,11 +134,11 @@ diff --git a/src/crypto/tls/handshake_client.go b/src/crypto/tls/handshake_clien
 +			config.advertisedSignatureAlgorithms(minVersion, maxVersion)
  	}
  
- 	var keyShareKeys *keySharePrivateKeys
+ 	var keyShareKeys map[CurveID]*keySharePrivateKeys
 diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake_client_tls13.go
 --- a/src/crypto/tls/handshake_client_tls13.go
 +++ b/src/crypto/tls/handshake_client_tls13.go
-@@ -685,7 +685,7 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
+@@ -682,7 +682,7 @@ func (hs *clientHandshakeStateTLS13) readServerCertificate() error {
  	// See RFC 8446, Section 4.4.3.
  	// We don't use hs.hello.supportedSignatureAlgorithms because it might
  	// include PKCS#1 v1.5 and SHA-1, which TLS 1.3 only allows in certificates.
@@ -147,7 +150,7 @@ diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake
 diff --git a/src/crypto/tls/handshake_server.go b/src/crypto/tls/handshake_server.go
 --- a/src/crypto/tls/handshake_server.go
 +++ b/src/crypto/tls/handshake_server.go
-@@ -668,7 +668,7 @@ func (hs *serverHandshakeState) doFullHandshake() error {
+@@ -676,7 +676,7 @@ func (hs *serverHandshakeState) doFullHandshake() error {
  		}
  		if c.vers >= VersionTLS12 {
  			certReq.hasSignatureAlgorithm = true
@@ -159,7 +162,7 @@ diff --git a/src/crypto/tls/handshake_server.go b/src/crypto/tls/handshake_serve
 diff --git a/src/crypto/tls/handshake_server_tls13.go b/src/crypto/tls/handshake_server_tls13.go
 --- a/src/crypto/tls/handshake_server_tls13.go
 +++ b/src/crypto/tls/handshake_server_tls13.go
-@@ -850,7 +850,7 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
+@@ -855,7 +855,7 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
  		certReq.ocspStapling = true
  		certReq.scts = true
  		certReq.supportedSignatureAlgorithms, certReq.supportedSignatureAlgorithmsCert =
@@ -168,7 +171,7 @@ diff --git a/src/crypto/tls/handshake_server_tls13.go b/src/crypto/tls/handshake
  		if c.config.ClientCAs != nil {
  			certReq.certificateAuthorities = c.config.ClientCAs.Subjects()
  		}
-@@ -1109,7 +1109,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
+@@ -1114,7 +1114,7 @@ func (hs *serverHandshakeStateTLS13) readClientCertificate() error {
  		// We don't use certReq.supportedSignatureAlgorithms because it might
  		// include PKCS#1 v1.5, which TLS 1.3 only allows in certificates, and it
  		// would require keeping the certificateRequestMsgTLS13 around in the hs.
@@ -181,7 +184,7 @@ diff --git a/src/crypto/tls/signature_schemes_test.go b/src/crypto/tls/signature
 new file mode 100644
 --- /dev/null
 +++ b/src/crypto/tls/signature_schemes_test.go
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,191 @@
 +// Copyright 2026 The Go Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style
 +// license that can be found in the LICENSE file.
@@ -354,6 +357,24 @@ new file mode 100644
 +			t.Errorf("signature_algorithms = %v in FIPS 140-3 mode, want no %v", got, testSchemeUnimplemented)
 +		}
 +	})
++}
++
++func TestSignatureSchemesPolicy(t *testing.T) {
++	skipFIPS(t) // Unsupported schemes are dropped in FIPS 140-3 mode; see TestSignatureSchemesFIPS.
++	// tlsauth=no256ecc allows only algorithms it knows, so it drops the
++	// algorithms this package doesn't implement, and P-256 in TLS 1.3.
++	config := &Config{
++		SignatureSchemes:           []SignatureScheme{ECDSAWithP256AndSHA256, testSchemeUnimplemented, ECDSAWithP384AndSHA384},
++		VerifyUnsupportedSignature: verifyTestScheme,
++	}
++	if got, _ := config.advertisedSignatureAlgorithms(VersionTLS13, VersionTLS13); !slices.Equal(got, config.SignatureSchemes) {
++		t.Errorf("tlsauth=all: signature_algorithms = %v, want %v", got, config.SignatureSchemes)
++	}
++	setPolicy(t, "all", "no256ecc")
++	want := []SignatureScheme{ECDSAWithP384AndSHA384}
++	if got, _ := config.advertisedSignatureAlgorithms(VersionTLS13, VersionTLS13); !slices.Equal(got, want) {
++		t.Errorf("tlsauth=no256ecc: signature_algorithms = %v, want %v", got, want)
++	}
 +}
 diff --git a/src/crypto/tls/tls_test.go b/src/crypto/tls/tls_test.go
 --- a/src/crypto/tls/tls_test.go
