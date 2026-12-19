@@ -26,7 +26,7 @@ the server no longer offers on its ECDSA suite. Five BoGo tests in
 which a client signs with an ECDSA or Ed25519 key towards a server with
 an RSA certificate are disabled.
 
-ivory: P6, profile kt only. Base: go1.27.4 with P0-P5.
+ivory: P6, profile kt only. Base: go1.27.5 with P0-P5.
 Requirement: A_22454 (gemSpec_Krypt V2.51.0). Upstream: never.
 Probe: K3.
 
@@ -171,7 +171,7 @@ diff --git a/src/crypto/tls/handshake_server.go b/src/crypto/tls/handshake_serve
  	"time"
  )
  
-@@ -663,13 +664,24 @@ func (hs *serverHandshakeState) doFullHandshake() error {
+@@ -671,13 +672,24 @@ func (hs *serverHandshakeState) doFullHandshake() error {
  	if c.config.ClientAuth >= RequestClientCert {
  		// Request a client certificate
  		certReq = new(certificateRequestMsg)

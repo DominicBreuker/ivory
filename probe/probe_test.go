@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The K2 and K4 expectations hold for stock Go 1.27.1 and every overlay
+// The K2 and K4 expectations hold for stock Go 1.27.5 and every overlay
 // profile. K1 and K3 depend on the profile: wantK1, wantK3ECDSA and
 // wantK3RSA come from expect_kt_test.go (build tag ivory_kt, profile kt,
 // patches P6 and P7) or expect_test.go (stock Go and profile core).
@@ -60,7 +60,10 @@ func TestK4SupportedGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []uint16{0x0017, 0x0018}
+	// Since go1.27.5, crypto/tls offers P-384 before P-256, whatever the
+	// order in CurvePreferences (GODEBUG=tlsdemote256ecc=0 restores the old
+	// order). GS-A_4384-03 sets no order.
+	want := []uint16{0x0018, 0x0017}
 	if !slices.Equal(r.groups, want) {
 		t.Errorf("supported_groups = %s; want %s", show(groupNames, r.groups), show(groupNames, want))
 	}

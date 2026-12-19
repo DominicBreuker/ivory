@@ -297,8 +297,9 @@ func TestI11SuiteOrder(t *testing.T) {
 }
 
 // I12: the ti presets offer exactly the TI groups P-256, P-384,
-// brainpoolP256r1 and brainpoolP384r1 (GS-A_4384-03; probe K4).
+// brainpoolP256r1 and brainpoolP384r1 (GS-A_4384-03; probe K4). Since
+// go1.27.5, crypto/tls puts P-384 before P-256; GS-A_4384-03 sets no order.
 func TestI12SupportedGroups(t *testing.T) {
 	out := connectorWithSServer(t)
-	wantOutput(t, out, "Supported groups: secp256r1:secp384r1:brainpoolP256r1:brainpoolP384r1\n")
+	wantOutput(t, out, "Supported groups: secp384r1:secp256r1:brainpoolP256r1:brainpoolP384r1\n")
 }

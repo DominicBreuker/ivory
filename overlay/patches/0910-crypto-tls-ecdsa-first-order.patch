@@ -15,14 +15,14 @@ is unchanged, so the recorded handshake tests keep their ClientHello.
 Servers are not changed: they choose the certificate first, and the
 suite must match its key.
 
-ivory: P7, profile kt only. Base: go1.27.4 with P0-P5 and P6.
+ivory: P7, profile kt only. Base: go1.27.5 with P0-P5 and P6.
 Requirements: A_17124-03 item 3, A_17094-02 (gemSpec_Krypt V2.51.0).
 Upstream: never. Probe: K1.
 
 diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 --- a/src/crypto/tls/common.go
 +++ b/src/crypto/tls/common.go
-@@ -1259,6 +1259,7 @@ func (c *Config) cipherSuites(aesGCMPreferred bool) []uint16 {
+@@ -1267,6 +1267,7 @@ func (c *Config) cipherSuites(aesGCMPreferred bool) []uint16 {
  		cipherSuites = slices.DeleteFunc(cipherSuites, func(id uint16) bool {
  			return !slices.Contains(c.CipherSuites, id)
  		})
@@ -30,7 +30,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  	}
  	if fips140tls.Required() {
  		cipherSuites = slices.DeleteFunc(cipherSuites, func(id uint16) bool {
-@@ -1268,6 +1269,50 @@ func (c *Config) cipherSuites(aesGCMPreferred bool) []uint16 {
+@@ -1276,6 +1277,50 @@ func (c *Config) cipherSuites(aesGCMPreferred bool) []uint16 {
  	return cipherSuites
  }
  

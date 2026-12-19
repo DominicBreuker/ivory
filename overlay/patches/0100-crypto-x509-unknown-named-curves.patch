@@ -31,7 +31,7 @@ a certificate with such a key:
 
 The new GODEBUG setting x509unknowncurve=0 restores the parse error.
 
-ivory: P1, profiles core and kt. Base: go1.27.4. Upstream: proposal A.
+ivory: P1, profiles core and kt. Base: go1.27.5. Upstream: proposal A.
 The overlay's table entry is {Name: "x509unknowncurve", Package:
 "crypto/x509"}, on whatever the module's Go version; the upstream CL
 uses Changed: <minor>, Old: "0" and documents the setting in
@@ -854,7 +854,7 @@ diff --git a/src/crypto/x509/x509.go b/src/crypto/x509/x509.go
 diff --git a/src/internal/godebugs/table.go b/src/internal/godebugs/table.go
 --- a/src/internal/godebugs/table.go
 +++ b/src/internal/godebugs/table.go
-@@ -78,6 +78,7 @@ var All = []Info{
+@@ -81,6 +81,7 @@ var All = []Info{
  	{Name: "x509rsacrt", Package: "crypto/x509", Changed: 24, Old: "0"},
  	{Name: "x509sha256skid", Package: "crypto/x509", Changed: 25, Old: "0"},
  	{Name: "x509sslcertoverrideplatform", Package: "crypto/x509", Changed: 27, Old: "0"},

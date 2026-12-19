@@ -245,7 +245,7 @@ specific to eHealth card terminals and stay in the overlay.
 
 | Path | Contents |
 |---|---|
-| `GOVERSION` | the pinned Go release, for example `go1.27.4` |
+| `GOVERSION` | the pinned Go release, for example `go1.27.5` |
 | `patches/` | one patch per concern, paths `src/...` relative to GOROOT, against the pinned release |
 | `profiles/<name>.txt` | the patches of a profile, in order |
 | `pins/<version>.sha256` | SHA-256 of every pristine file the patches touch |

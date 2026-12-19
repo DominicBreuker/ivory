@@ -5,7 +5,36 @@ a minor version may change APIs. Each version supports one Go release
 (README.md, "Supported Go versions"); a new Go patch release gives a new
 ivory patch version.
 
-## Unreleased
+## v0.3.3
+
+**Go release:** go1.27.5 (was go1.27.4), profiles `core` and `kt`.
+go1.27.5 includes security fixes in `encoding/json`, `mime`,
+`mime/multipart` and `net/http`; see Go's release notes. Rebuild with
+`scripts/ivory-overlay toolchain` and `env`, which fetch and select the
+new release.
+
+**Changed by go1.27.5:** two `crypto/tls` changes reach every program
+built with ivory:
+
+- Clients and servers prefer P-384 and P-521 to X25519 and P-256, also
+  when `Config.CurvePreferences` lists them in another order: the `ti`
+  presets now offer P-384, P-256, brainpoolP256r1, brainpoolP384r1 in
+  `supported_groups` (GS-A_4384-03 sets no order). A default TLS 1.3
+  client sends a P-384 key share next to X25519MLKEM768.
+  `GODEBUG=tlsdemote256ecc=0` restores the old order.
+- The new `GODEBUG` settings `tlskex` and `tlsauth` (`all`, `no256ecc`,
+  `pq`) restrict key exchanges and certificate keys on top of the
+  `Config`. They allow only algorithms they list, and Brainpool is not
+  among them: with any value but the default `all`, ivory's Brainpool key
+  exchange groups (`Config.KeyExchanges`) are not offered or accepted,
+  Brainpool certificates are refused, and the Brainpool TLS 1.3
+  signature schemes are not advertised. Leave both settings unset for
+  the TI.
+
+The patches were rebased onto go1.27.5 and do what they did otherwise.
+
+**Tooling:** `ivory-overlay tipcheck` follows the same changes on Go's
+development branch.
 
 **Tests:** `ocsp.TestCertIDEdges` failed in about 1 of 256 runs (its
 "other key hash" case could leave the hash unchanged); it now always

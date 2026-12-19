@@ -10,7 +10,7 @@ Build it with the toolchain and overlay under test.
 | K1 | TLS 1.2 ClientHello `cipher_suites` | A_17124-03 item 3, A_17094-02 | C02B, C02F, C02C, C030 | core: unchanged; kt: C02B, C02C, C02F, C030 (P7) |
 | K2 | TLS 1.3 ClientHello suites | A_17322, A_18467 | 1301, 1302, 1303 (ChaCha20 always offered) | unchanged; the reason TI products stay on TLS 1.2 |
 | K3 | TLS 1.2 CertificateRequest `certificate_types` | A_22454 | `01 40` | core: unchanged; kt: `40` on ECDSA suites, `01` on RSA suites (P6) |
-| K4 | `supported_groups` with `CurvePreferences = [P-256, P-384]` | GS-A_4384-03 | 0017, 0018 | the listed groups, including 26/27 with P4 |
+| K4 | `supported_groups` with `CurvePreferences = [P-256, P-384]` | GS-A_4384-03 | 0018, 0017 (P-384 first since go1.27.5; before: 0017, 0018) | the listed groups, including 26/27 with P4 |
 | K5 | a client renegotiates against a Go server | GS-A_5524 | `fatal unexpected_message` | `fatal no_renegotiation` (P0) |
 | K6 | `signature_algorithms(_cert)` | A_18467, A_21275-01 | TLS 1.3 includes Ed25519 and ML-DSA; `signature_algorithms_cert` includes SHA-1 schemes | unchanged unless P5 trims them |
 | K7 | TLS 1.3 server with AES-only `CipherSuites`, client offers only ChaCha20 | A_18467 | negotiates ChaCha20 | unchanged |

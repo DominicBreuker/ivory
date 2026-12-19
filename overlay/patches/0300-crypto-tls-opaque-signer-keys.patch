@@ -42,7 +42,7 @@ signer uses a private-use scheme for P-256 with SHA-256, its certificate
 names a made-up curve, and the peer verifies it with
 Config.VerifyUnsupportedSignature.
 
-ivory: P3, profiles core and kt. Base: go1.27.4 with P0-P2. Upstream:
+ivory: P3, profiles core and kt. Base: go1.27.5 with P0-P2. Upstream:
 proposal B. Requirements: A_17089-03, A_22453 (gemSpec_Krypt V2.51.0,
 gemSpec_KT V3.17.1).
 Status: TLS 1.2 and TLS 1.3.
@@ -159,9 +159,9 @@ diff --git a/src/crypto/tls/auth.go b/src/crypto/tls/auth.go
  // selectSignatureScheme picks a SignatureScheme from the peer's preference list
  // that works with the selected certificate. It's only called for protocol
  // versions that support signature algorithms, so TLS 1.2 and 1.3.
-@@ -290,11 +385,20 @@ func selectSignatureScheme(vers uint16, c *Certificate, peerAlgs []SignatureSche
- 	if !ok {
- 		return 0, unsupportedCertificateError(c)
+@@ -293,11 +388,20 @@ func selectSignatureScheme(vers uint16, c *Certificate, peerAlgs []SignatureSche
+ 	if !authPolicyAllowsPublicKey(priv.Public()) {
+ 		return 0, &policyError{setting: "tlsauth", value: authPolicy, msg: "tls: certificate"}
  	}
 -	supportedAlgs := signatureSchemesForPublicKey(vers, priv.Public())
 -	if c.SupportedSignatureAlgorithms != nil {
@@ -188,7 +188,7 @@ diff --git a/src/crypto/tls/auth.go b/src/crypto/tls/auth.go
 diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 --- a/src/crypto/tls/common.go
 +++ b/src/crypto/tls/common.go
-@@ -1540,7 +1540,13 @@ func (chi *ClientHelloInfo) SupportsCertificate(c *Certificate) error {
+@@ -1562,7 +1562,13 @@ func (chi *ClientHelloInfo) SupportsCertificate(c *Certificate) error {
  			return errors.New("connection doesn't support ML-DSA")
  		case *rsa.PublicKey:
  		default:
@@ -203,7 +203,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
  		}
  	} else {
  		return supportsRSAFallback(unsupportedCertificateError(c))
-@@ -1676,6 +1682,26 @@ type Certificate struct {
+@@ -1698,6 +1704,26 @@ type Certificate struct {
  	PrivateKey crypto.PrivateKey
  	// SupportedSignatureAlgorithms is an optional list restricting what
  	// signature algorithms the PrivateKey can be used for.
@@ -233,7 +233,7 @@ diff --git a/src/crypto/tls/common.go b/src/crypto/tls/common.go
 diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake_client_tls13.go
 --- a/src/crypto/tls/handshake_client_tls13.go
 +++ b/src/crypto/tls/handshake_client_tls13.go
-@@ -787,7 +787,7 @@ func (hs *clientHandshakeStateTLS13) sendClientCertificate() error {
+@@ -784,7 +784,7 @@ func (hs *clientHandshakeStateTLS13) sendClientCertificate() error {
  	}
  
  	sigType, sigHash, err := typeAndHashFromSignatureScheme(certVerifyMsg.signatureAlgorithm)
@@ -242,7 +242,7 @@ diff --git a/src/crypto/tls/handshake_client_tls13.go b/src/crypto/tls/handshake
  		return c.sendAlert(alertInternalError)
  	}
  
-@@ -795,6 +795,9 @@ func (hs *clientHandshakeStateTLS13) sendClientCertificate() error {
+@@ -792,6 +792,9 @@ func (hs *clientHandshakeStateTLS13) sendClientCertificate() error {
  	signOpts := crypto.SignerOpts(sigHash)
  	if sigType == signatureRSAPSS {
  		signOpts = &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash, Hash: sigHash}
@@ -275,7 +275,7 @@ diff --git a/src/crypto/tls/handshake_server.go b/src/crypto/tls/handshake_serve
 diff --git a/src/crypto/tls/handshake_server_tls13.go b/src/crypto/tls/handshake_server_tls13.go
 --- a/src/crypto/tls/handshake_server_tls13.go
 +++ b/src/crypto/tls/handshake_server_tls13.go
-@@ -861,7 +861,7 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
+@@ -865,7 +865,7 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
  	certVerifyMsg.signatureAlgorithm = hs.sigAlg
  
  	sigType, sigHash, err := typeAndHashFromSignatureScheme(hs.sigAlg)
@@ -284,7 +284,7 @@ diff --git a/src/crypto/tls/handshake_server_tls13.go b/src/crypto/tls/handshake
  		return c.sendAlert(alertInternalError)
  	}
  
-@@ -869,6 +869,9 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
+@@ -873,6 +873,9 @@ func (hs *serverHandshakeStateTLS13) sendServerCertificate() error {
  	signOpts := crypto.SignerOpts(sigHash)
  	if sigType == signatureRSAPSS {
  		signOpts = &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash, Hash: sigHash}
@@ -298,7 +298,7 @@ diff --git a/src/crypto/tls/opaque_key_test.go b/src/crypto/tls/opaque_key_test.
 new file mode 100644
 --- /dev/null
 +++ b/src/crypto/tls/opaque_key_test.go
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,589 @@
 +// Copyright 2026 The Go Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style
 +// license that can be found in the LICENSE file.
@@ -870,5 +870,21 @@ new file mode 100644
 +				t.Errorf("server error = %v, want %q", serverErr, tt.serverErr)
 +			}
 +		})
++	}
++}
++
++func TestOpaqueKeyPolicy(t *testing.T) {
++	skipFIPS(t) // Opaque keys are rejected in FIPS 140-3 mode; see TestOpaqueKeyFIPS.
++	// tlsauth=no256ecc allows only key types it knows, so an opaque key is
++	// rejected even if it is on a curve other than P-256.
++	cert, _, _ := opaqueKeyCertificate(t, "example.golang", ECDSAWithP384AndSHA384)
++	peerAlgs := []SignatureScheme{ECDSAWithP384AndSHA384}
++	if _, err := selectSignatureScheme(VersionTLS12, &cert, peerAlgs); err != nil {
++		t.Fatalf("tlsauth=all: %v", err)
++	}
++	setPolicy(t, "all", "no256ecc")
++	_, err := selectSignatureScheme(VersionTLS12, &cert, peerAlgs)
++	if _, ok := err.(*policyError); !ok {
++		t.Errorf("tlsauth=no256ecc: error = %v, want a policy error", err)
 +	}
 +}

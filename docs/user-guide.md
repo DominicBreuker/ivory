@@ -113,6 +113,10 @@ Rules for both:
   only through the `GODEBUG` environment variable. A `//go:debug` line
   for them fails with "unknown //go:debug setting", because the go command
   itself is not rebuilt.
+- Leave Go's `GODEBUG` settings `tlskex` and `tlsauth` unset (or `all`).
+  Their other values allow only the algorithms they list, which don't
+  include Brainpool: ivory's Brainpool groups, certificates and TLS 1.3
+  signature schemes then stop working.
 
 ## 4. Use ivory from your module
 
@@ -480,7 +484,7 @@ gopls command line above):
 
 ```json
 {
-  "go.goroot": "/home/you/.cache/ivory/goroot/go1.27.4-core",
+  "go.goroot": "/home/you/.cache/ivory/goroot/go1.27.5-core",
   "go.toolsEnvVars": { "GOFLAGS": "-tags=ivory,ivory_core", "GOTOOLCHAIN": "local" },
   "gopls": { "build.buildFlags": ["-tags=ivory,ivory_core"] }
 }
